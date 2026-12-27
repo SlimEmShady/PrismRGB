@@ -1,0 +1,88 @@
+## Compatibilité
+
+- **Direct** permet les animations synchronisées sur les LED adressables. Une seule LED logique produit une seule couleur à la fois.
+- **Couleur fixe** utilise une couleur échantillonnée au centre de la forme au début du cycle. Les modes statiques reconnus doivent accepter une palette d’une couleur. Le réglage est envoyé via UpdateMode sans appel à SaveMode. Les modes signalant une sauvegarde automatique sont exclus.
+- **Aucune LED** peut correspondre à une zone à dimensionner. Vérifie sa documentation.
+- **Lecture seule** indique que le moteur ne reconnaît aucun mode sûr pour piloter les couleurs de ce contrôleur.
+
+Ces indications reposent sur les capacités annoncées par OpenRGB. Après une reprise de veille ou un changement matériel signalé par Windows, PrismRGB relit le SDK. Si la liste reste incomplète, essaie **Réglages → Redétecter les périphériques**.
+
+## Transférer ses réglages
+
+Partage uniquement l’installateur. Garde ton propre config.json et les sauvegardes .bak sur ton PC.
+
+- **Studio → Exporter** enregistre le profil courant sans l’application associée. Vérifie le nom que tu as donné au profil. Importer crée un nouveau profil.
+- **Disposition → Exporter le plan** enregistre les types, les formes, les positions, les dimensions, l’orientation et l’inversion des LED. Lors de l’import, vérifie les associations proposées, notamment en présence de plusieurs périphériques du même type. Clique sur **Prévisualiser le plan** puis **Appliquer**. Les associations de batterie, les touches personnalisées et le nombre de LED restent locaux.
+- **Réglages → Rapport anonyme** crée un JSON local avec la version, les types, les modes disponibles en nombre, les tailles des zones et la capacité de pilotage. Il exclut les noms, numéros de série, identifiants USB, chemins, profils et données de saisie. Tu peux préciser la marque et le modèle séparément pour faciliter un diagnostic. Aucun envoi automatique.
+
+## Autonomie
+
+Dans **Énergie**, le mode Éco est disponible pour chaque appareil pilotable. Il est indépendant du choix « Appareil sans fil ». Ce choix permet d’associer manuellement une jauge Windows. Sans source explicite, un casque ou un autre appareil utilise l’activité combinée du clavier et de la souris. L’écoute audio seule ne réveille pas les LED.
+
+La lecture Windows est facultative et initialement désactivée. Active-la et applique les réglages. L’agent consulte les propriétés de batterie disponibles toutes les cinq minutes hors verrouillage. Une valeur peut être mise en cache par Windows et ne renseigne pas l’état de charge. La zone de notification accepte jusqu’à huit jauges Windows en plus des deux jauges Logitech. Si un même appareil est exposé par les deux sources, deux jauges peuvent apparaître. Les autres protocoles propriétaires ne sont pas inclus.
+
+
+## Détection du G915
+
+Dans Réglages, Diagnostic G915 indique séparément la présence dans OpenRGB, l’activité de tous les claviers Windows et la batterie. Une frappe Windows ne suffit pas à identifier le modèle du clavier.
+
+Si le G915 est absent, réveille-le et clique sur Redétecter les périphériques. La recherche interrompt temporairement les effets et nécessite le SDK 5 ou ultérieur. Le bouton circulaire de Studio reste une simple relecture de la liste. Une nouvelle recherche est possible après 15 s.
+
+Les lectures de batterie attendent la connexion OpenRGB puis 5 secondes de stabilisation. La recherche attend que le relevé en cours se termine. Si le G915 manque encore, désactive Lire les batteries Logitech dans Énergie, applique, puis relance la détection. Le premier relevé automatique de chaque appareil détecté ne nécessite plus de frappe ni de mouvement. Si la batterie est inconnue, deux tentatives ciblées suivent après 15 puis 45 secondes, avec une vérification toutes les cinq secondes. Après ces essais, les échecs sont retentés après une minute en activité.
+
+Si la disposition du G915 est enregistrée et activée et que le clavier manque dans OpenRGB, PrismRGB tente une seule recherche automatique par lancement, à partir de 20 secondes après le démarrage et après une frappe récente. La détection et la mesure de batterie se font à tour de rôle.
+
+## Diagnostic des batteries
+
+Dans Énergie, « Dernière tentative » compte les niveaux de charge obtenus. Si le compteur reste à zéro, ouvre Diagnostic USB puis clique sur « Copier le diagnostic ». Le relevé s’exécute dans un processus local séparé, limité à 12 secondes. Le journal aide à distinguer un problème d’ouverture USB, une absence de réponse HID++ ou une charge indisponible sur un appareil reconnu.
+
+## Icônes et batterie
+
+Le logo PrismRGB est intégré dans le favicon Chrome, le fichier Windows et la zone de notification. Un clic gauche sur une icône ouvre le tableau de bord. Le clic droit ouvre le menu. Si Windows masque les icônes, déplace-les depuis le chevron vers la zone près de l’horloge.
+
+Les icônes numériques LIGHTSPEED apparaissent selon les modèles détectés. La barre violette indique le clavier et la barre cyan la souris. Le fond passe au vert pendant la charge signalée et au rouge à 20 % ou moins hors charge. Survole une icône pour lire l’heure du dernier relevé. Un tiret indique l’absence de mesure récente.
+
+Dans Énergie, « Lire les batteries Logitech » et « Afficher les niveaux près de l’horloge » se règlent séparément. Clique sur Appliquer. Attends la détection et la stabilisation USB. Après une mesure réussie, la lecture automatique a lieu au maximum toutes les cinq minutes par catégorie et seulement si une activité récente est détectée. Aucun relevé automatique pendant le verrouillage. « Relever maintenant » lance une demande ponctuelle, limitée à une toutes les 15 secondes. Les mesures expirent après 15 minutes et restent en mémoire uniquement.
+
+La lecture utilise les interfaces HID++ accessibles sous Windows, les noms G915 et G502 X, les fonctions de batterie 0x1004 puis 0x1000. Aucune commande de modification des profils Logitech n’est envoyée par ce module. Le résultat dépend du récepteur, de son firmware et de l’accès simultané avec OpenRGB. Bluetooth et les récepteurs à plusieurs appareils identiques ne sont pas validés. Si un tiret persiste, réveille les deux appareils en LIGHTSPEED et lance un relevé manuel. Si les saccades réapparaissent au moment des relevés, désactive uniquement la lecture Logitech et applique.
+
+## Économie d’énergie
+
+Le mode Éco est activé par défaut pour les modèles G915 et G502 X reconnus, même en USB. Il peut être désactivé séparément pour chaque appareil. Il applique 55 % de la luminosité déjà réglée, ou 25 % à 20 % de batterie ou moins hors charge. Il plafonne le clavier à 15 FPS et la souris à 10 FPS. Les autres appareils conservent leurs paramètres.
+
+Sans source explicite, le clavier et la souris utilisent chacun leur propre type d’activité. Les délais personnalisés restent prioritaires. Si le délai d’extinction est nul, le mode Éco applique 60 secondes. Après extinction, les trames identiques ne sont plus renvoyées. La commande de noir n’impose pas la mise en veille radio du périphérique. Pour obtenir « Jamais de veille », désactive le mode Éco et choisis cette option.
+
+Les gains d’autonomie en heures ne sont pas mesurés. Pour comparer, relève les pourcentages au début et à la fin de deux sessions d’usage comparable, avec la même animation et le mode Éco activé puis désactivé.
+
+## Correctif du G915 X LS
+
+Pause/Break reste dans la matrice Keyboard. Lecture/Pause et G8 restent distinctes dans Extras. La migration des anciennes positions est automatique. Les associations de Lecture et G8 touchées par le décalage sont rétablies à partir des informations du SDK. Les autres corrections compatibles sont conservées. Clique sur Appliquer pour enregistrer la migration dans config.json.
+
+## Réglages du G915 X LS
+
+Disposition → G915 X LS propose une limite de 20 FPS hors mode Éco et de 15 FPS en mode Éco et un lissage temporel de la vague. Le clavier suit la même phase que les autres appareils. Les trames manquées ne sont pas envoyées en rafale. La cadence globale reste un plafond. Essaie d’abord 20 puis 15 FPS sur le clavier uniquement. Compare également avec une couleur fixe claire et la veille désactivée. Si les flashs existent aussi en fixe, isole le problème en comparant USB et LIGHTSPEED et en vérifiant que G HUB ne contrôle pas simultanément l’éclairage.
+
+Dans le plan, G1 à G5 sont placées à gauche, G6 à G9 en haut, et le logo dans le coin supérieur gauche. La version lit la matrice principale et les noms et codes des LED OpenRGB. Les positions des touches supplémentaires restent des approximations. Quand les données manquent, l’ordre est estimé. La forme Clavier doit être sélectionnée. Si OpenRGB ne déclare pas les LED supplémentaires, PrismRGB ne peut pas les créer.
+
+Dans Logo et touches G, clique sur une position, puis sur Identifier la LED. Pendant huit secondes, seule la LED ciblée du clavier devient cyan. Les autres périphériques continuent leur animation. Si la touche allumée diffère de la touche sélectionnée, choisis son vrai nom dans Touche physique. Les deux positions sont échangées. Applique et vérifie. Réinitialiser efface les corrections de ce clavier. Les associations suivent l’ordre des LED exposées par le SDK. Vérifie-les si une mise à jour OpenRGB réordonne les LED.
+
+## Diagnostic G915 X LS
+
+Dans Énergie, sélectionne le clavier et la source Clavier. Clique sur Appliquer. Tape du texte dans le Bloc-notes en gardant le compteur visible. Le compteur doit revenir à zéro à la frappe et continuer de monter quand tu bouges uniquement la souris. Si tu utilises un identifiant individuel, la version 0.3 accepte également les autres interfaces clavier par défaut. Coche « Limiter au seul identifiant choisi » si tu as plusieurs claviers. En mode Éco, le décompte commence au démarrage si aucune entrée n’a été détectée.
+
+Si le compteur revient à zéro mais que le violet semble presque éteint, essaie un plancher de 30 %. Il relève les couleurs sombres avant application de la luminosité et des délais. Pour distinguer la gestion d’énergie interne du clavier, désactive le mode Éco et teste ensuite une couleur fixe claire avec « Jamais de veille ». Compare enfin 30 et 60 FPS à vitesse identique. Un débit trop élevé peut saturer le contrôleur. Les FPS sont un plafond et non une mesure.
+
+## Disposition et Z890
+
+Le plan affiche le profil sélectionné. Les silhouettes sont des approximations et ne reproduisent pas chaque touche ni l’emplacement exact des LED. Les trois cercles du dessin de carte mère représentent les trois en-têtes, pas un inventaire de tes ventilateurs. La couleur d’un point dépend de sa position, de la taille et de la rotation. Le fond ne simule pas la veille ni l’atténuation individuelle. La forme Ventilateur distribue les points d’un contrôleur en cercle. Les zones ne se déplacent pas séparément.
+
+1. Active la carte mère dans Studio et clique sur Appliquer. Dans Disposition, sélectionne la Z890 et teste ARGB_V2_1. Le test met les autres zones de cette carte au noir et alterne rouge, vert et bleu à intensité réduite pendant huit secondes. Pour arrêter plus tôt, utilise Arrêter le test. La commande est immédiate.
+2. Si seule la première LED change, vérifie le nombre de LED adressables de chaque élément avant de cliquer sur Ajuster. La taille est envoyée immédiatement à OpenRGB. La valeur affichée ensuite provient de la relecture du SDK. Utilise LED n° pour repérer les points d’une zone déjà dimensionnée.
+3. En parallèle, un répartiteur répète le signal. Pour trois ventilateurs identiques de 12 LED en parallèle, configure 12. En série réelle, le même exemple donne 36. Ces chiffres sont des exemples. Voir https://openrgb.org/resize.html. Ne modifie pas les sorties non utilisées. Si la réponse est nulle, compare les autres sorties, puis teste une couleur fixe directement dans OpenRGB après avoir quitté PrismRGB.
+4. Si le test fonctionne mais pas la vague, vérifie que le profil actif est Vague, vitesse supérieure à zéro, et que la source de veille de la carte est « Jamais de veille ». Un profil de jeu prioritaire peut remplacer le profil sélectionné.
+
+## Effets et profils
+
+Le bouton + duplique le profil actif. Une ambiance modifie le profil sélectionné. Personnalise la palette, l'angle, la saturation et la luminosité. Pour un arc-en-ciel, sélectionne Spectre. L'illustration et la bande colorée sont des aperçus stylisés. Le moteur projette le dégradé sur les LED selon le plan, avec matrice si disponible. La position, la largeur, la hauteur et la rotation sont communes au contrôleur.
+
+Pour changer de profil en jeu, duplique le profil, renseigne le nom exact du processus avec son extension .exe, puis resélectionne ton profil habituel avant d'appliquer. Le premier profil correspondant à la fenêtre au premier plan est prioritaire. L'import JSON ajoute un profil visuel sans association de jeu. Le fichier config.json dans le dossier conserve tous les profils et les associations.

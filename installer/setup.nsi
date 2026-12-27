@@ -1,0 +1,90 @@
+Unicode True
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+Name "PrismRGB 1.0.0"
+OutFile "..\out\PrismRGB-Setup-1.0.0-x64.exe"
+InstallDir "$LOCALAPPDATA\Programs\PrismRGB"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+ShowInstDetails show
+VIProductVersion "1.0.0.0"
+VIAddVersionKey "ProductName" "PrismRGB"
+VIAddVersionKey "ProductVersion" "1.0.0"
+VIAddVersionKey "FileDescription" "Installation de PrismRGB"
+VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "LegalCopyright" "PrismRGB contributors"
+!define MUI_ICON "..\public\favicon.ico"
+!define MUI_UNICON "..\public\favicon.ico"
+!define MUI_WELCOMEPAGE_TITLE "Installer PrismRGB 1.0"
+!define MUI_WELCOMEPAGE_TEXT "PrismRGB sera installé pour ta session Windows. Applique les modifications en cours avant de continuer. L’agent actif sera fermé et ses réglages seront repris si possible.$\r$\n$\r$\nSi OpenRGB est absent, WinGet installera OpenRGB et ses dépendances, dont Visual C++ et le pilote PawnIO. Une connexion Internet et une confirmation Windows peuvent être nécessaires.$\r$\n$\r$\nLe démarrage rapide du service reste facultatif."
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\PrismRGB.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Ouvrir PrismRGB"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "French"
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "Windows x64 est nécessaire."
+    Abort
+  ${EndIf}
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\PrismRGB"
+FunctionEnd
+Section
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "..\out\PrismRGB.exe"
+  DetailPrint "Préparation et reprise des réglages…"
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\PrismRGB.exe" --prepare' $0
+  IfErrors failed
+  StrCmp $0 0 +2
+  Goto failed
+  SetOutPath "$INSTDIR"
+  SetOverwrite on
+  File "..\out\PrismRGB-UI.exe"
+  File "..\out\PrismRGB.exe"
+  File "..\NOTICES.txt"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateShortcut "$SMPROGRAMS\PrismRGB.lnk" "$INSTDIR\PrismRGB.exe"
+  CreateShortcut "$DESKTOP\PrismRGB.lnk" "$INSTDIR\PrismRGB.exe"
+  !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PrismRGB"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "PrismRGB"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\PrismRGB.exe"
+  WriteRegDWORD HKCU "${KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+  DetailPrint "Détection et configuration d’OpenRGB…"
+  ClearErrors
+  ExecWait '"$INSTDIR\PrismRGB.exe" --configure' $0
+  IfErrors failed
+  StrCmp $0 0 done
+  failed:
+  MessageBox MB_ICONSTOP "Configuration interrompue. Vérifie que PrismRGB peut être fermé, puis relance l’installateur."
+  SetErrorLevel 1
+  Abort
+  done:
+SectionEnd
+Section "Uninstall"
+  SetOutPath "$TEMP"
+  ClearErrors
+  ExecWait '"$INSTDIR\PrismRGB.exe" --uninstall' $0
+  IfErrors +3
+  StrCmp $0 0 +2
+  Abort
+  Sleep 500
+  Delete "$SMPROGRAMS\PrismRGB.lnk"
+  Delete "$DESKTOP\PrismRGB.lnk"
+  Delete "$INSTDIR\PrismRGB-UI.exe"
+  Delete "$INSTDIR\PrismRGB.exe"
+  Delete "$INSTDIR\NOTICES.txt"
+  Delete "$INSTDIR\last-login.txt"
+  Delete "$INSTDIR\Uninstall.exe"
+  DeleteRegKey HKCU "${KEY}"
+  RMDir "$INSTDIR"
+SectionEnd
