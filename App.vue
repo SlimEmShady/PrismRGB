@@ -4,7 +4,8 @@ import { category } from "./deviceInfo";
 import TowerSettings from "./TowerSettings.vue";
 import BatteryPanel from "./BatteryPanel.vue";
 import MouseLighting from "./MouseLighting.vue";
-import { ref, computed } from "vue";
+import { ref, computed, watch, type ObjectDirective } from "vue";
+import { systemLanguage, translateText, type Language } from "./i18n";
 import {
   Power,
   Sun,
@@ -86,13 +87,13 @@ function transfer() {
   slots.value = [];
   edit();
 }
-function finish() {
+async function finish() {
   c.value.Guided = true;
   guide.value = false;
   step.value = 0;
   tab.value = 0;
   edit();
-  apply();
+  await apply();
 }
 function autoSource(d: Device) {
   return d.Kind === 5 ? "Clavier" : d.Kind === 6 ? "Souris" : "Tous";
@@ -179,6 +180,85 @@ const st = ref<State>(),
   selected = ref(""),
   dirty = ref(false),
   stopped = ref(false);
+const language = computed<Language>(() =>
+  c.value?.Language === "fr" ? "fr" : "en",
+);
+type LocalText = { source: string; current: string };
+const localText = new WeakMap<Node, LocalText>();
+const localAttributes = new WeakMap<Element, Map<string, LocalText>>();
+const localObservers = new WeakMap<HTMLElement, MutationObserver>();
+const localLanguages = new WeakMap<HTMLElement, Language>();
+function translateNode(node: Node, lang: Language) {
+  const current = node.nodeValue || "";
+  let state = localText.get(node);
+  if (!state || current !== state.current) {
+    state = { source: current, current };
+    localText.set(node, state);
+  }
+  const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(state.source)!;
+  const next = match[1] + translateText(match[2], lang) + match[3];
+  if (next !== current) node.nodeValue = next;
+  state.current = next;
+}
+function translateAttribute(el: Element, name: string, lang: Language) {
+  const current = el.getAttribute(name);
+  if (current === null) return;
+  let states = localAttributes.get(el);
+  if (!states) localAttributes.set(el, (states = new Map()));
+  let state = states.get(name);
+  if (!state || current !== state.current) {
+    state = { source: current, current };
+    states.set(name, state);
+  }
+  const next = translateText(state.source, lang);
+  if (next !== current) el.setAttribute(name, next);
+  state.current = next;
+}
+function translateTree(root: Node, lang: Language) {
+  const visit = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) translateNode(node, lang);
+    if (node instanceof Element) {
+      for (const attr of ["title", "placeholder", "aria-label"])
+        translateAttribute(node, attr, lang);
+      node.childNodes.forEach(visit);
+    }
+  };
+  visit(root);
+}
+const vLocalize: ObjectDirective<HTMLElement, Language> = {
+  mounted(el, binding) {
+    localLanguages.set(el, binding.value);
+    translateTree(el, binding.value);
+    const observer = new MutationObserver((records) => {
+      const lang = localLanguages.get(el) || "en";
+      for (const record of records) {
+        if (record.type === "characterData" && record.target.nodeType === Node.TEXT_NODE)
+          translateNode(record.target, lang);
+        record.addedNodes.forEach((added) => translateTree(added, lang));
+        if (record.type === "attributes" && record.attributeName)
+          translateAttribute(record.target as Element, record.attributeName, lang);
+      }
+    });
+    observer.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label"] });
+    localObservers.set(el, observer);
+  },
+  updated(el, binding) {
+    localLanguages.set(el, binding.value);
+    translateTree(el, binding.value);
+  },
+  beforeUnmount(el) {
+    localObservers.get(el)?.disconnect();
+    localObservers.delete(el);
+    localLanguages.delete(el);
+  },
+};
+watch(
+  language,
+  (value) => {
+    document.documentElement.lang = value;
+  },
+  { immediate: true },
+);
 const c = computed(() => cfg.value!),
   p = computed(() => c.value.Profiles[c.value.Index]),
   devices = computed(
@@ -217,7 +297,13 @@ async function poll() {
       return;
     }
     st.value = next;
-    if (!cfg.value || !dirty.value) cfg.value = structuredClone(next.Config);
+    if (!cfg.value || !dirty.value) {
+      cfg.value = structuredClone(next.Config);
+      if (!cfg.value.Language) {
+        cfg.value.Language = systemLanguage();
+        edit();
+      }
+    }
     else
       for (const [id, map] of Object.entries(next.Config.Maps))
         cfg.value.Maps[id] ??= map;
@@ -230,16 +316,40 @@ async function poll() {
 }
 poll();
 function edit() {
+  if (!cfg.value) return;
   dirty.value = true;
   msg.value = "";
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void apply(), 400);
 }
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let saving = false;
+let saveQueued = false;
 async function apply() {
+  if (!cfg.value || !dirty.value) return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = undefined;
+  if (saving) {
+    saveQueued = true;
+    return;
+  }
+  saving = true;
+  const snapshot = structuredClone(c.value);
+  let succeeded = false;
   try {
-    await api("save", c.value);
-    dirty.value = false;
+    await api("save", snapshot);
+    succeeded = true;
+    if (JSON.stringify(c.value) === JSON.stringify(snapshot)) dirty.value = false;
     msg.value = "Enregistré";
   } catch (e) {
     msg.value = String(e);
+  } finally {
+    saving = false;
+    if (saveQueued || (succeeded && dirty.value)) {
+      saveQueued = false;
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => void apply(), 150);
+    }
   }
 }
 async function command(k: string, b?: unknown) {
@@ -338,15 +448,15 @@ function assign(name: string) {
 }
 async function integration(Action: string) {
   if (dirty.value) {
-    msg.value = "Applique tes modifications avant de continuer.";
-    return;
+    await apply();
+    if (dirty.value) return;
   }
   await command("integration", { Action });
 }
 async function systemAction(action: string) {
   if (dirty.value) {
-    msg.value = "Applique ou annule les modifications avant de continuer.";
-    return;
+    await apply();
+    if (dirty.value) return;
   }
   try {
     await api(action);
@@ -376,10 +486,10 @@ function keyboardStatus() {
   if (!st.value.Config.On) return "Détecté · éclairage général éteint";
   return "Détecté · pilotage activé";
 }
-function rescan() {
+async function rescan() {
   if (dirty.value) {
-    msg.value = "Applique ou annule les modifications avant la recherche.";
-    return;
+    await apply();
+    if (dirty.value) return;
   }
   command("rescan");
 }
@@ -415,7 +525,7 @@ async function copyReport() {
   <div v-if="stopped" class="empty">
     Agent arrêté. Tu peux fermer cet onglet.
   </div>
-  <div v-else-if="st && cfg" @input="edit" @change="edit">
+  <div v-else-if="st && cfg" v-localize="language" @input="edit" @change="edit">
     <header>
       <div class="wrap row">
         <strong class="brand"
@@ -448,7 +558,7 @@ async function copyReport() {
           :class="{ on: c.On }"
           @click="
             c.On = !c.On;
-            apply();
+            edit();
           "
           :title="
             c.On ? 'Tout éteindre et appliquer' : 'Tout allumer et appliquer'
@@ -477,9 +587,7 @@ async function copyReport() {
           </h1>
         </div>
         <div class="actions">
-          <span class="note">{{
-            msg || (dirty ? "Aperçu non appliqué" : "")
-          }}</span><button
+        <span class="note">{{ msg }}</span><button
             v-if="dirty"
             @click="
               cfg = JSON.parse(JSON.stringify(st.Config));
@@ -489,7 +597,8 @@ async function copyReport() {
             title="Annuler"
           >
             <RotateCcw /></button
-          ><button class="primary" @click="apply"><Check />Appliquer</button>
+          >
+          <small v-if="dirty">Enregistrement automatique…</small>
         </div>
       </div>
       <div class="banner row" v-if="st.Config.Startup && !st.StartOK">
@@ -839,7 +948,7 @@ async function copyReport() {
           </section>
         </aside>
       </div>
-      <BatteryPanel v-if="tab===2" :st="st" :c="c" :devices="devices" :charge="charge" @windows="command('windows')" @measure="requestBattery" @copy="copyReport" />
+      <BatteryPanel v-if="tab===2" :st="st" :c="c" :language="language" :devices="devices" :charge="charge" @windows="command('windows')" @measure="requestBattery" @copy="copyReport" />
       <template v-if="tab === 1 || tab === 2">
         <section v-if="!devices.length">
           Connecte un périphérique compatible pour accéder aux réglages.
@@ -1271,7 +1380,7 @@ async function copyReport() {
         <p :style="{ color: st.StartOK ? '#71dfc7' : '#ffc277' }">
           {{ st.StartInfo }}
         </p>
-        <button v-if="c.Startup && !st.StartOK" @click="apply" :disabled="dirty">Réparer le démarrage</button>
+        <button v-if="c.Startup && !st.StartOK" @click="dirty = true; apply()">Réparer le démarrage</button>
       </section>
       <OpenRGBSettings v-if="tab===3" :st="st" :c="c" :dirty="dirty" @manage="integration" />
       <TowerSettings v-if="tab===3" :c="c" :devices="devices" />
@@ -1366,11 +1475,20 @@ async function copyReport() {
         </details>
       </section>
       <section v-if="tab === 3">
+        <h3>Langue</h3>
+        <label>Langue de l’interface
+          <select v-model="c.Language">
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </section>
+      <section v-if="tab === 3">
         <h3>Agent Windows · v{{ st.Version }}</h3>
         <label>Rechercher les mises à jour au démarrage
           <input type="checkbox" :checked="!c.NoUpdates" @change="c.NoUpdates = !($event.target as HTMLInputElement).checked" />
         </label>
-        <p role="status">{{st.ReleaseStatus || "Dépôt privé · nécessite GitHub CLI connecté à GitHub.com."}}</p>
+        <p role="status">{{st.ReleaseStatus || "Les releases GitHub sont indisponibles pour le moment."}}</p>
         <button :disabled="dirty || st.Demo" @click="command('check-release')">Vérifier maintenant</button>
         <div class="actions" style="flex-wrap: wrap">
           <button @click="systemAction('restart')">

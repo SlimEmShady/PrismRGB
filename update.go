@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const version = "1.1.4"
+const version = "1.2.0"
 
 func restart() error {
 	path, e := os.Executable()

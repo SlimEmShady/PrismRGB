@@ -45,6 +45,7 @@ type Mapping struct {
 	Source                                              string
 }
 type Config struct {
+	Language              string
 	NoUpdates             bool
 	OpenRGBMode           string
 	BoardRevision         int

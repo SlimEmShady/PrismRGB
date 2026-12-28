@@ -62,6 +62,7 @@ export type Device = {
   Zones: { Name: string; Count: number; Min: number; Max: number }[] | null;
 };
 export type Config = {
+  Language?: "en" | "fr";
   NoUpdates: boolean;
   OpenRGBMode: string;
   BoardRevision: number;

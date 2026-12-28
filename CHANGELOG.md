@@ -1,3 +1,9 @@
+# PrismRGB 1.2.0
+
+- Interface en anglais et en français, avec sélection automatique de la langue au premier lancement.
+- Les réglages RGB sont enregistrés automatiquement après chaque modification.
+- README simplifié en anglais et en français.
+
 # PrismRGB 1.1.4
 
 - Version de diffusion du correctif HID++ validé sur la G502 X PLUS : PrismRGB libère et vérifie

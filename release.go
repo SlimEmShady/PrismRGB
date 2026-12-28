@@ -76,7 +76,7 @@ func releaseRequest(ctx context.Context, route, accept, token string) (*http.Res
 		res.Body.Close()
 		switch res.StatusCode {
 		case 401, 403, 404:
-			return nil, fmt.Errorf("accès GitHub indisponible (%d). Pour le dépôt privé, connecte GitHub CLI avec gh auth login", res.StatusCode)
+			return nil, fmt.Errorf("Release GitHub indisponible (HTTP %d)", res.StatusCode)
 		}
 		return nil, fmt.Errorf("GitHub HTTP %d", res.StatusCode)
 	}

@@ -6,6 +6,7 @@ import type { State, Config, Device } from "./types";
 const props = defineProps<{
   st: State;
   c: Config;
+  language: "en" | "fr";
   devices: Device[];
   charge: (k: string) => State["Batteries"][string] | null;
 }>();
@@ -23,7 +24,7 @@ function readLabel(k: string) {
     return (
       (b.Charging ? "En charge · " : "") +
       "Relevé à " +
-      clock(b.At) +
+      clock(b.At, props.language) +
       (v.Attempts[k] > b.At ? " · dernière tentative échouée" : "")
     );
   if (v.Attempts[k])
@@ -59,7 +60,7 @@ function readLabel(k: string) {
         {{ b.Name }} · {{ String(id).slice(-4)
         }}<strong
           >{{ st.Now - b.At < 900000 ? b.Percent + " %" : "Expiré" }} ·
-          {{ clock(b.At) }}</strong
+          {{ clock(b.At, language) }}</strong
         >
       </div>
     </template>
@@ -116,7 +117,7 @@ function readLabel(k: string) {
       </div>
       <div v-else-if="st.LastScan">
         <p>
-          Dernière tentative à {{ clock(st.LastScan) }} ·
+          Dernière tentative à {{ clock(st.LastScan, language) }} ·
           {{ st.Found }} niveau(x) obtenu(s)
         </p>
         <div v-if="st.ReadError" class="banner">{{ st.ReadError }}</div>
