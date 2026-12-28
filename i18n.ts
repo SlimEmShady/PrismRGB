@@ -298,10 +298,50 @@ const english: Record<string, string> = {
   "Lecture seule · format de LED non reconnu": "Read-only · LED layout not recognized",
   "Clavier 100%": "Full-size keyboard",
   "Les releases GitHub sont indisponibles pour le moment.": "GitHub releases are unavailable right now.",
+  "Recherche sur GitHub…": "Checking GitHub…",
+  "Opération en cours…": "Operation in progress…",
+  "Démarrage désactivé.": "Startup is disabled.",
+  "Entrée de démarrage absente.": "Startup entry is missing.",
+  "L’entrée pointe vers une autre installation.": "The startup entry points to another installation.",
+  "Commande présente malgré le réglage désactivé.": "A startup command exists although startup is disabled.",
+  "Démarrage désactivé dans Windows. Active PrismRGB dans Applications → Démarrage.": "Startup is disabled in Windows. Enable PrismRGB in Apps → Startup.",
+  "Commande vérifiée pour cette installation · ouverture de session Windows.": "Startup command verified for this installation · Windows sign-in.",
+  "Aucune autre application reconnue dans la liste vérifiée.": "No other recognized applications were found in the checked list.",
+  "OpenRGB est déjà installé.": "OpenRGB is already installed.",
+  "Opération annulée.": "Operation cancelled.",
+  "Aucune mise à jour applicable proposée par WinGet.": "WinGet did not offer an applicable update.",
+  "OpenRGB actualisé. Vérifie le démarrage rapide dans Réglages.": "OpenRGB updated. Check fast startup in Settings.",
+  "Opération WinGet terminée. La détection a été actualisée.": "WinGet operation complete. Device detection was refreshed.",
+  "Lecture interrompue après 12 s. Tu peux réessayer.": "Reading stopped after 12 seconds. You can try again.",
+  "Le lecteur n’a pas renvoyé de résultat.": "The reader did not return a result.",
+  "Aucun modèle LIGHTSPEED compatible détecté.": "No compatible LIGHTSPEED device detected.",
+  "Aucune interface HID++ Logitech compatible trouvée.": "No compatible Logitech HID++ interface found.",
+  "Aucune réponse HID++. Réveille les appareils, puis réessaie.": "No HID++ response. Wake the devices, then try again.",
+  "Éclairage occupé au réveil": "Lighting is busy after wake",
+  "G502 X PLUS détectée directement via HID++.": "G502 X PLUS detected directly through HID++.",
+  "G502 X PLUS sans réponse. Réveille la souris et relance la recherche HID++.": "No response from G502 X PLUS. Wake the mouse and search via HID++ again.",
+  "Recherche de la G502 X PLUS via HID++…": "Searching for G502 X PLUS via HID++…",
 };
 
 export function translateText(value: string, language: Language): string {
   if (language === "fr") return value;
+  const directLEDs = /^(\d+) LED · Direct$/.exec(value);
+  if (directLEDs) return directLEDs[1] + " LEDs · Direct";
+  const singleLEDs = /^(\d+) LED$/.exec(value);
+  if (singleLEDs) return singleLEDs[1] + " LEDs";
+  if (value.startsWith("Relevé à ")) return value.replace("Relevé à ", "Read at ");
+  if (value.startsWith("En charge · Relevé à "))
+    return value.replace("En charge · Relevé à ", "Charging · Read at ");
+  if (value.startsWith("Téléchargement de "))
+    return value.replace("Téléchargement de ", "Downloading ");
+  if (value.startsWith("PrismRGB ") && value.endsWith(" disponible."))
+    return value.replace(" disponible.", " is available.");
+  if (value.endsWith(" · absence dans OpenRGB."))
+    return value.replace(" · absence dans OpenRGB.", " · missing from OpenRGB.");
+  if (value.endsWith(" · nouvelle recherche automatique…"))
+    return value.replace(" · nouvelle recherche automatique…", " · automatic retry…");
+  if (value.startsWith("HID++ actif · profil embarqué "))
+    return value.replace("HID++ actif · profil embarqué ", "HID++ active · onboard profile ");
   if (value.startsWith("Release GitHub indisponible (HTTP "))
     return value.replace("Release GitHub indisponible", "GitHub release unavailable");
   return english[value] ?? value;

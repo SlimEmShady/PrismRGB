@@ -1,4 +1,4 @@
-# PrismRGB 1.2.0
+# PrismRGB 1.2.1
 
 - Interface en anglais et en français, avec sélection automatique de la langue au premier lancement.
 - Les réglages RGB sont enregistrés automatiquement après chaque modification.
