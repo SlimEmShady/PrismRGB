@@ -1,0 +1,288 @@
+package agent
+
+import (
+	"debug/buildinfo"
+	"encoding/json"
+	"fmt"
+	"golang.org/x/sys/windows/registry"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"prism/installer"
+	"strings"
+	"sync"
+	"syscall"
+)
+
+const servicePath = `SYSTEM\CurrentControlSet\Services\OpenRGB`
+const machineKey = `SOFTWARE\PrismRGB`
+
+func installedRGB() string {
+	for _, base := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")} {
+		if base == "" {
+			continue
+		}
+		p := filepath.Join(base, "OpenRGB", "OpenRGB.exe")
+		if f, e := os.Stat(p); e == nil && !f.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+func detectSystem() Integration {
+	r := Integration{Installed: installedRGB() != ""}
+	if k, e := registry.OpenKey(registry.LOCAL_MACHINE, servicePath, registry.QUERY_VALUE); e == nil {
+		r.Service = true
+		r.Installed = true
+		defer k.Close()
+		start, _, _ := k.GetIntegerValue("Start")
+		delay, _, _ := k.GetIntegerValue("DelayedAutoStart")
+		switch start {
+		case 2:
+			r.Start = "Automatique"
+			if delay == 1 {
+				r.Start = "Automatique différé"
+			}
+		case 3:
+			r.Start = "Manuel"
+		case 4:
+			r.Start = "Désactivé"
+		}
+	}
+	if k, e := registry.OpenKey(registry.LOCAL_MACHINE, machineKey, registry.QUERY_VALUE); e == nil {
+		_, _, e = k.GetStringValue("PreviousStart")
+		r.Managed = e == nil
+		k.Close()
+	}
+	if r.Managed && r.Start == "Manuel" {
+		r.Start = "À la connexion · 10 s"
+	}
+	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+		const un = `Software\Microsoft\Windows\CurrentVersion\Uninstall`
+		k, e := registry.OpenKey(root, un, registry.ENUMERATE_SUB_KEYS)
+		if e != nil {
+			continue
+		}
+		names, _ := k.ReadSubKeyNames(-1)
+		k.Close()
+		for _, n := range names {
+			sub, err := registry.OpenKey(root, un+`\`+n, registry.QUERY_VALUE)
+			if err != nil {
+				continue
+			}
+			title, _, _ := sub.GetStringValue("DisplayName")
+			if strings.EqualFold(title, "OpenRGB") {
+				r.Installed = true
+				r.Version, _, _ = sub.GetStringValue("DisplayVersion")
+				sub.Close()
+				return r
+			}
+			sub.Close()
+		}
+	}
+	return r
+}
+func psPath() string {
+	return filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+}
+func policy(mode string) error {
+	if mode != "fast" && mode != "restore" && mode != "delayed" {
+		return fmt.Errorf("option inconnue")
+	}
+	// Launch the system PowerShell with a fixed script, elevated only for the service settings.
+	body := "$policy='" + mode + "'\r\n" + installer.PolicyScript
+	quoted := strings.ReplaceAll(body, "'", "''")
+	wrapper := "$ErrorActionPreference='Stop'; $s='" + quoted + "'; $p=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList ('-NoProfile -NonInteractive -Command '+[char]34+$s.Replace([string][char]34,([string][char]92+[char]34))+[char]34) -WindowStyle Hidden -Verb RunAs -Wait -PassThru;exit $p.ExitCode"
+	cmd := exec.Command(psPath(), "-NoProfile", "-NonInteractive", "-Command", wrapper)
+	hide(cmd)
+	return cmd.Run()
+}
+func winget(action string) error {
+	path := filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WindowsApps", "winget.exe")
+	args := []string{action, "--id", "OpenRGB.OpenRGB", "--exact", "--source", "winget", "--accept-source-agreements", "--accept-package-agreements", "--silent", "--disable-interactivity"}
+	cmd := exec.Command(path, args...)
+	hide(cmd)
+	return cmd.Run()
+}
+func manageSystem(a string) string {
+	switch a {
+	case "inspect":
+		return "Détection terminée."
+	case "fast", "delayed":
+		if !detectSystem().Service {
+			return "Service OpenRGB absent."
+		}
+		if policy(a) != nil {
+			return "Modification annulée ou refusée. Vérifie le service et les autorisations Windows."
+		}
+		return "Démarrage configuré pour la prochaine session. Aucun service redémarré."
+	case "install", "upgrade":
+		before := detectSystem()
+		if a == "install" && before.Installed {
+			return "OpenRGB est déjà installé."
+		}
+		if a == "upgrade" && !before.Installed {
+			return "Aucune installation Windows reconnue."
+		}
+		if !prompt("Utiliser WinGet pour "+map[string]string{"install": "installer", "upgrade": "mettre à jour"}[a]+" OpenRGB et ses dépendances officielles (dont PawnIO et Visual C++) ? Windows peut demander une autorisation. L’éclairage peut être interrompu.", true) {
+			return "Opération annulée."
+		}
+		if err := winget(a); err != nil {
+			if code, ok := err.(*exec.ExitError); ok && uint32(code.ExitCode()) == 0x8A15002B {
+				return "Aucune mise à jour applicable proposée par WinGet."
+			}
+			return "WinGet indisponible ou opération inachevée (" + err.Error() + "). Vérifie App Installer et la source winget."
+		}
+		if before.Managed && detectSystem().Service && policy("fast") != nil {
+			return "OpenRGB actualisé. Vérifie le démarrage rapide dans Réglages."
+		}
+		return "Opération WinGet terminée. La détection a été actualisée."
+	}
+	return ""
+}
+func previousAgent() string {
+	p := runningPath()
+	if p == "" {
+		line, _ := readLogin()
+		p = fromRunLine(line)
+	}
+	if p != "" && strings.EqualFold(filepath.Base(p), "PrismRGB.exe") {
+		if b, e := buildinfo.ReadFile(p); e == nil && b.Path == "prism" {
+			return p
+		}
+	}
+	return ""
+}
+func prepare(remove bool) error {
+	p := previousAgent()
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "PrismRGB")
+	dest := filepath.Join(dir, "PrismRGB.exe")
+	if remove && !strings.EqualFold(p, dest) {
+		p = ""
+	}
+	if p != "" && strings.EqualFold(runningPath(), p) {
+		if err := local("quit", nil); err != nil {
+			return err
+		}
+		waitFree()
+	}
+	if remove {
+		_ = loginRegistry.ensure(dest, false)
+		if detectSystem().Managed && policy("restore") != nil {
+			return fmt.Errorf("Restauration du service annulée. La tâche est conservée.")
+		}
+		return nil
+	}
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	if p == "" {
+		if f, e := os.Stat(filepath.Join(dir, "config.json")); e == nil && !f.IsDir() {
+			return nil
+		}
+	}
+	if err := importSettings(p, dir); err != nil {
+		return err
+	}
+	return nil
+}
+func configure() {
+	r := detectSystem()
+	if !r.Installed {
+		if running, _ := openRGBRunning(); !running {
+			if err := winget("install"); err != nil {
+				prompt("WinGet n’a pas pu installer OpenRGB ("+err.Error()+"). Tu pourras réessayer depuis Réglages.", false)
+			}
+		}
+	}
+	r = detectSystem()
+	raw, e := os.ReadFile("config.json")
+	var cfg Config
+	if e == nil && json.Unmarshal(raw, &cfg) == nil && cfg.valid() {
+		if r.Service {
+			cfg.OpenRGBMode = "external"
+		}
+		if cfg.Startup {
+			if err := startup(true); err != nil {
+				prompt(err.Error(), false)
+			}
+		}
+		if data, e := json.MarshalIndent(cfg, "", "  "); e == nil && os.WriteFile("config.tmp", data, 0600) == nil {
+			_ = os.Rename("config.tmp", "config.json")
+		}
+	}
+	if r.Service && r.Managed && prompt("Revenir au démarrage différé d’OpenRGB ?\n\nRecommandé si la tour clignote après redémarrage. La tâche de démarrage à 10 secondes sera supprimée pour tous les utilisateurs. Windows pourra attendre quelques minutes avant de lancer OpenRGB. Choisis Non pour conserver le réglage actuel.", true) {
+		if policy("delayed") != nil {
+			prompt("Modification non confirmée. Dans Réglages, vérifie le démarrage différé avant de redémarrer Windows.", false)
+		}
+	}
+}
+func dispatchSetup() {
+	if len(os.Args) != 2 {
+		return
+	}
+	var err error
+	switch os.Args[1] {
+	case "--prepare":
+		err = prepare(false)
+	case "--uninstall":
+		err = prepare(true)
+	case "--configure":
+		exe, _ := os.Executable()
+		if err = os.Chdir(filepath.Dir(exe)); err == nil {
+			configure()
+		}
+	default:
+		return
+	}
+	if err != nil {
+		prompt(err.Error(), false)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+var uiLock sync.Mutex
+var uiChild *exec.Cmd
+var uiStopping bool
+
+func closeUI() {
+	uiLock.Lock()
+	defer uiLock.Unlock()
+	uiStopping = true
+	if uiChild != nil {
+		_ = uiChild.Process.Kill()
+	}
+}
+func browser() {
+	uiLock.Lock()
+	if uiChild != nil {
+		uiLock.Unlock()
+		u("ShowWindow").Call(findUI(), 9)
+		u("SetForegroundWindow").Call(findUI())
+		return
+	}
+	exe, _ := os.Executable()
+	cmd := exec.Command(filepath.Join(filepath.Dir(exe), "PrismRGB-UI.exe"))
+	e := cmd.Start()
+	if e == nil {
+		uiChild = cmd
+	}
+	uiLock.Unlock()
+	if e == nil {
+		e = cmd.Wait()
+		uiLock.Lock()
+		uiChild = nil
+		if uiStopping {
+			e = nil
+		}
+		uiLock.Unlock()
+	}
+	if e != nil {
+		shell.NewProc("ShellExecuteW").Call(0, 0, ptr(wide(site)), 0, 0, 1)
+	}
+}
+func findUI() uintptr {
+	h, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("FindWindowW").Call(0, ptr(wide("PrismRGB")))
+	return h
+}

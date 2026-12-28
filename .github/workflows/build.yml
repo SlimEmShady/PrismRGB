@@ -14,12 +14,24 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci && npm run build
+        working-directory: frontend
       - run: |
           go vet ./...
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
           go build -o /tmp/prism-test .
           SIM_EXE=/tmp/prism-test go test -race -count=1 ./...
+      - name: Check the embedded interface in Chrome
+        run: |
+          set -euo pipefail
+          sim=$(mktemp -d)
+          cp /tmp/prism-test "$sim/PrismRGB"
+          "$sim/PrismRGB" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --retry 5 --retry-connrefused --fail --silent http://127.0.0.1:17841/ -o /dev/null
+          CHROMIUM=$(command -v google-chrome) node frontend/smoke.mjs
       - shell: pwsh
         run: ./installer/check-policy.ps1
   windows:
@@ -31,6 +43,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -41,7 +54,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PrismRGB-Windows-x64
-          path: out/PrismRGB-Setup-1.2.3-x64.exe
+          path: out/PrismRGB-Setup-1.3.0-x64.exe
           if-no-files-found: error
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v')
@@ -62,11 +75,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(node -p "require('./package.json').version")
+          version=$(node -p "require('./frontend/package.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$(git log -1 --format=%s)" = "Release v$version"
-          grep -Fxq "const version = \"$version\"" update.go
+          grep -Fxq "const version = \"$version\"" internal/agent/update.go
           file="PrismRGB-Setup-$version-x64.exe"
           (cd out && sha256sum "$file" > SHA256.txt)
-          gh release create "v$version" --target "$GITHUB_SHA" --title "PrismRGB $version" --notes-file RELEASE.md out/"$file" out/SHA256.txt
+          gh release create "v$version" --target "$GITHUB_SHA" --title "PrismRGB $version" --notes-file docs/RELEASE.md out/"$file" out/SHA256.txt
           gh release view "v$version" --json url,assets

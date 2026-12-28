@@ -1,0 +1,17 @@
+export const presets = [
+  ["GTA Sunset", "#5020da", "#ad28fa", "#ff1985", "#ff5934", "#ffbd50"],
+  ["Miami Ice", "#304aff", "#26eeff", "#ff41bc"],
+  ["Boréale", "#2127a9", "#00cbb2", "#aaff9e"],
+  ["Endurance", "#0a3e5a", "#deb13e"],
+  ["Spectre", "#ff0025", "#ffcc00", "#26fb6a", "#00d9ff", "#722bff", "#ff008c"],
+  ["Neon Tokyo", "#10006f", "#771aff", "#ff0088", "#00eaff"],
+  ["Ocean", "#001655", "#005bdb", "#00c7ed", "#65ffe0"],
+  ["Lava", "#540014", "#dd1010", "#ff6200", "#ffcb49"],
+  ["Sakura", "#6a287d", "#ec629f", "#ffd0dd", "#fff1ea"],
+  ["Matrix", "#00160b", "#005a28", "#00ed49", "#aaffad"],
+  ["Galaxy", "#11073d", "#4934c4", "#9835da", "#ff72be"],
+  ["Glacier", "#123588", "#318aff", "#93edff", "#f0fbff"],
+  ["Toxic", "#5700a6", "#a412ee", "#bfff00", "#38dd23"],
+  ["Ember", "#480016", "#b61525", "#ff5b29", "#ffac73"],
+  ["Synthwave", "#21004e", "#fe17b6", "#ff7952", "#ffe367"],
+];

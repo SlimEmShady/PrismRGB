@@ -64,7 +64,7 @@ func main() {
 		le.PutUint32(p[12:], uint32(len(h)))
 		h = append(h, buf.Bytes()...)
 	}
-	if err := os.WriteFile("public/favicon.ico", h, 0644); err != nil {
+	if err := os.WriteFile("frontend/public/favicon.ico", h, 0644); err != nil {
 		panic(err)
 	}
 }
