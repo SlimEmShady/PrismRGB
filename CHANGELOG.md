@@ -1,7 +1,11 @@
+# PrismRGB 1.2.3
+
+- Fixed the language initialization error that caused a blank interface at launch.
+- The desktop window waits for the local UI server before opening.
+
 # PrismRGB 1.2.2
 
-- Fixed the startup race that could show a blank desktop window after an update.
-- The desktop window now waits for the local UI server before opening.
+- Added startup checks to prevent the desktop window opening before its local UI server.
 
 # PrismRGB 1.2.1
 

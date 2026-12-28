@@ -180,6 +180,7 @@ const st = ref<State>(),
   selected = ref(""),
   dirty = ref(false),
   stopped = ref(false);
+const c = computed(() => cfg.value!);
 const language = computed<Language>(() =>
   c.value?.Language === "fr" ? "fr" : "en",
 );
@@ -259,8 +260,7 @@ watch(
   },
   { immediate: true },
 );
-const c = computed(() => cfg.value!),
-  p = computed(() => c.value.Profiles[c.value.Index]),
+const p = computed(() => c.value.Profiles[c.value.Index]),
   devices = computed(
     () => st.value?.Devices?.filter((d) => cfg.value?.Maps[d.ID]) || [],
   );
@@ -298,7 +298,7 @@ async function poll() {
     }
     st.value = next;
     if (!cfg.value || !dirty.value) {
-      cfg.value = structuredClone(next.Config);
+      cfg.value = JSON.parse(JSON.stringify(next.Config)) as Config;
       if (!cfg.value.Language) {
         cfg.value.Language = systemLanguage();
         edit();
@@ -334,7 +334,7 @@ async function apply() {
     return;
   }
   saving = true;
-  const snapshot = structuredClone(c.value);
+  const snapshot = JSON.parse(JSON.stringify(c.value)) as Config;
   let succeeded = false;
   try {
     await api("save", snapshot);
