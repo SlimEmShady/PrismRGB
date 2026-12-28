@@ -41,6 +41,9 @@ func TestHIDMouse(t *testing.T) {
 						}
 						return []byte{1}
 					}
+					if op == 1 {
+						return []byte{0}
+					}
 					if op == 4 {
 						if test == "profile" && claim > 0 {
 							return []byte{0, 3}
@@ -55,7 +58,7 @@ func TestHIDMouse(t *testing.T) {
 							if test == "busy" {
 								return []byte{0, 3}
 							}
-							return []byte{0, 0}
+							return []byte{0, 0, 0}
 						}
 						if bytes.Equal(a, []byte{1, 3, 5}) {
 							claim++
