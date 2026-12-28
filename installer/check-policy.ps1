@@ -40,6 +40,11 @@ if ($script:start -ne 3 -or $script:record -ne 'delayed-auto' -or $script:task.T
 $policy='restore'
 & $scriptblock
 if ($script:task -or $script:record -or $script:command -ne 'delayed-auto'){throw 'restore'}
+$policy='fast'
+& $scriptblock
+$policy='delayed'
+& $scriptblock
+if ($script:task -or $script:record -or $script:command -ne 'delayed-auto' -or $script:start -ne 2 -or $script:delayed -ne 1){throw 'delayed'}
 $script:bad=$true
 $policy='fast'
 $failed=$false

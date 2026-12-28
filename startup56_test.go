@@ -22,10 +22,9 @@ func TestDelayedMouse(t *testing.T) {
 	if recoverMissing(now.Add(-time.Second)) {
 		t.Fatal("unstable")
 	}
-	if !recoverMissing(now) {
-		t.Fatal("no mouse recovery with keyboard already present")
+	if recoverMissing(now) {
+		t.Fatal("missing mouse must never rescan the entire SDK")
 	}
-	<-rescan
 	s.Scanning = false
 	nextScan = time.Time{}
 	if recoverMissing(now) {

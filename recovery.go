@@ -85,9 +85,19 @@ func recoverMissing(now time.Time) bool {
 	if triedRecovery || s.Demo || s.Locked || s.Scanning || s.Reading || !s.Online || now.Before(nextScan) || now.Before(stableAfter) || now.Sub(start) < 20*time.Second {
 		return false
 	}
+	// A global SDK rescan resets every controller, including active ARGB
+	// headers. Never do this automatically for a mouse or with a board present.
+	for _, d := range s.Devices {
+		if isBoard(d) {
+			return false
+		}
+	}
 	missing := missingInput()
-	recent := func(k string) bool { at := s.Inputs[k].At; return at > 0 && now.UnixMilli()-at <= 15000 }
-	if missing == "" || (missing == "Clavier" && !recent("Clavier")) || (missing == "Souris" && !recent("Souris")) || (missing == "Clavier et souris" && !recent("Clavier") && !recent("Souris")) {
+	if missing != "Clavier" {
+		return false
+	}
+	at := s.Inputs["Clavier"].At
+	if at <= 0 || now.UnixMilli()-at > 15000 {
 		return false
 	}
 	select {

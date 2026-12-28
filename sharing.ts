@@ -22,6 +22,10 @@ export function usable(d: Device) {
   return d.Global || (d.Direct && d.Count > 0);
 }
 export function support(d: Device) {
+  if (d.G502)
+    return d.Direct
+      ? "G502 X PLUS · HID++ · 8 LED"
+      : "Lecture seule · format de LED non reconnu";
   if (d.Global) return "Couleur fixe";
   if (!d.Direct) return "Lecture seule";
   if (!d.Count) return "Aucune LED";

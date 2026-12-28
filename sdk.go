@@ -7,7 +7,7 @@ import (
 	"io"
 	"math"
 	"net"
-	"strconv"
+
 	"strings"
 	"time"
 )
@@ -51,131 +51,6 @@ func (c sdk) ask(i, k int, data []byte) ([]byte, error) {
 	return b, e
 }
 
-type reader []byte
-
-func (r *reader) take(n int) []byte { v := (*r)[:n]; *r = (*r)[n:]; return v }
-func (r *reader) u() int            { return int(le.Uint32(r.take(4))) }
-func (r *reader) short() int        { return int(le.Uint16(r.take(2))) }
-func (r *reader) str() string       { return strings.TrimRight(string(r.take(r.short())), "\x00") }
-
-// SDK v0 layout, explicitly requested for backwards compatibility.
-func parse(r reader) (d Device, err error) {
-	defer func() {
-		if recover() != nil {
-			err = fmt.Errorf("description SDK invalide")
-		}
-	}()
-	r.u()
-	d.Kind = r.u()
-	d.Name = r.str()
-	r.str()
-	r.str()
-	serial := r.str()
-	loc := r.str()
-	d.ID = id(d.Name + serial + loc)
-	d.Shape = shape(d)
-	modes := r.short()
-	d.Modes = modes
-	d.activeMode = r.u()
-	for j := 0; j < modes; j++ {
-		raw := r
-		name := strings.ToLower(strings.TrimSpace(r.str()))
-		r.u()
-		flags := r.u()
-		r.take(8)
-		low, high := r.u(), r.u()
-		r.take(12)
-		size := len(raw) - len(r)
-		colors := r.take(r.short() * 4)
-		if j == d.activeMode {
-			d.activeName = name
-			if len(colors) >= 4 {
-				d.activeColor = colors[:3]
-			}
-		}
-		// Never stream to a mode advertising automatic writes to device memory.
-		if flags&512 != 0 {
-			continue
-		}
-		linear := name == "direct" || name == "custom" || name == "per led" || name == "per-led"
-		fixed := name == "static" || name == "solid" || name == "fixed" || name == "steady" || name == "static color"
-		if (linear && (flags&64 == 0 || flags&32 != 0)) || (name == "static" && flags&32 != 0 && le.Uint32(raw[size-4:]) == 1) {
-			d.Direct = true
-			if isBoard(d) && name == "direct" && flags&32 != 0 && le.Uint32(raw[size-4:]) == 1 && len(colors) == 0 {
-				// Retain the controller's actual volatile Direct mode description, SDK v0.
-				cmd := append(word(0), word(j)...)
-				cmd = append(cmd, raw[:size+2]...)
-				le.PutUint32(cmd, uint32(len(cmd)))
-				d.directMode = cmd
-			}
-		} else if (fixed || linear) && flags&64 != 0 && low <= 1 && high >= 1 && (d.solid == nil || fixed && d.native == nil) {
-			b := append(word(0), word(j)...)
-			b = append(b, raw[:size]...)
-			le.PutUint32(b[len(b)-4:], 2)
-			b = append(b, 1, 0, 0, 0, 0, 0)
-			le.PutUint32(b, uint32(len(b)))
-			d.solid = b
-			if fixed {
-				d.native = b
-			}
-		}
-	}
-	d.Global = !d.Direct && d.solid != nil
-	zones := r.short()
-	for z := 0; z < zones; z++ {
-		name := r.str()
-		r.u()
-		zone := Zone{name, r.u(), r.u(), r.u()}
-		d.Zones = append(d.Zones, zone)
-		if zone.Count > 65535 || len(d.Points)+zone.Count > 65535 {
-			panic("count")
-		}
-		base := len(d.Points)
-		for j := 0; j < zone.Count; j++ {
-			d.Points = append(d.Points, [2]float64{(float64(j)+.5)/float64(zone.Count) - .5, 0})
-		}
-		matrix := reader(r.take(r.short()))
-		if len(matrix) > 0 {
-			h, w := matrix.u(), matrix.u()
-			d.Matrix = d.Matrix || h*w > 0
-			if h > 16384 || w > 16384 {
-				panic("matrix")
-			}
-			for y := 0; y < h; y++ {
-				for x := 0; x < w; x++ {
-					j := matrix.u()
-					if j < zone.Count {
-						d.Points[base+j] = [2]float64{(float64(x)+.5)/float64(w) - .5, (float64(y) + .5 - float64(h)/2) / float64(h)}
-					}
-				}
-			}
-		}
-	}
-	d.Count = r.short()
-	d.Split = splitBoard(d)
-	d.NativeFixed = d.Split && d.native != nil
-	if d.Split && len(r) > 0 {
-		d.sdkColors = readControllerColors(r, d.Count)
-	}
-	if is915(d) {
-		var names []string
-		var codes []uint32
-		if len(r) > 0 {
-			for i := 0; i < d.Count; i++ {
-				names = append(names, r.str())
-				codes = append(codes, uint32(r.u()))
-			}
-		}
-		mapKeys(&d, names, codes)
-	}
-	if len(d.Points) != d.Count {
-		d.Points = nil
-		for j := 0; j < d.Count; j++ {
-			d.Points = append(d.Points, [2]float64{(float64(j)+.5)/float64(d.Count) - .5, 0})
-		}
-	}
-	return
-}
 func (c sdk) count() (int, error) {
 	b, e := c.ask(0, 0, nil)
 	if e != nil {
@@ -187,7 +62,27 @@ func (c sdk) count() (int, error) {
 	return int(le.Uint32(b)), nil
 }
 func (c sdk) run() error { return c.runSession(false) }
-func (c sdk) runSession(settle bool) error {
+
+type frameKey struct {
+	mapping       Mapping
+	amount, phase float64
+	profile       int
+	revision      uint64
+}
+
+// State belongs to a single controller for the lifetime of its SDK inventory.
+type deviceFrames struct {
+	prev, frame                       []byte
+	native, lastNative, blue, wasBlue bool
+	check                             boardCheck
+	hold, sent, next                  time.Time
+	primeRevision                     uint64
+	primeProfile                      int
+	key                               frameKey
+}
+
+func (c sdk) runSession(settle bool) error { return c.runWithDiscovery(settle, findMouse) }
+func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 	c.send(0, 50, []byte("PrismRGB\x00"))
 	n, e := c.count()
 	if e != nil {
@@ -208,6 +103,23 @@ func (c sdk) runSession(settle bool) error {
 		n = len(devices)
 	}
 	mu.Lock()
+	mouseCount := 0
+	for _, d := range devices {
+		if d.G502 {
+			mouseCount++
+		}
+	}
+	defer mouse.submit(nil)
+	var discovery mouseDiscovery
+	var lastMouseActivity int64
+	s.MouseSearching = false
+	s.MouseSearch = ""
+	if mouseCount > 0 {
+		s.MouseSearch = "G502 X PLUS détectée dans OpenRGB."
+	}
+	if mouseCount > 1 {
+		s.MouseStatus = "Plusieurs G502 détectées · pilotage suspendu"
+	}
 	s.Online = true
 	s.WaitingSDK = false
 	s.SDKStarts++
@@ -216,6 +128,9 @@ func (c sdk) runSession(settle bool) error {
 		stableAfter = time.Now().Add(5 * time.Second)
 	}
 	s.Devices = devices
+	if missingInput() == "" {
+		triedRecovery = false
+	}
 	if s.ScanResult == "Relecture du matériel…" || strings.HasSuffix(s.ScanResult, " · absence dans OpenRGB.") {
 		if missing := missingInput(); missing != "" {
 			s.ScanResult = missing + " · absence dans OpenRGB."
@@ -225,6 +140,9 @@ func (c sdk) runSession(settle bool) error {
 	}
 	s.Status = "OpenRGB connecté"
 	for i, d := range devices {
+		if mouseCount == 1 {
+			syncMouseMapping(s.Config.Maps, d, false)
+		}
 		if _, ok := s.Config.Maps[d.ID]; !ok {
 			s.Config.Maps[d.ID] = fit(d, i)
 		} else if m := s.Config.Maps[d.ID]; m.Height == 0 {
@@ -245,27 +163,9 @@ func (c sdk) runSession(settle bool) error {
 		s.Config.Maps[d.ID] = migrateKeys(d, s.Config.Maps[d.ID])
 	}
 	mu.Unlock()
-	prev := make([][]byte, n)
+	outputs := make([]deviceFrames, n)
 	previousMode := ""
-	native := make([]bool, n)
-	lastNative := make([]bool, n)
-	blue, wasBlue := make([]bool, n), make([]bool, n)
-	checks := make([]boardCheck, n)
-	hold := make([]time.Time, n)
-	primeRevision := make([]uint64, n)
-	primeProfile := make([]int, n)
-	next := make([]time.Time, n)
-	sent := make([]time.Time, n)
 	lastCount := time.Now()
-
-	type key struct {
-		mapping       Mapping
-		amount, phase float64
-		profile       int
-		revision      uint64
-	}
-	keys := make([]key, n)
-	frames := make([][]byte, n)
 	last := time.Now()
 	mu.Lock()
 	phase := s.Phase
@@ -273,13 +173,16 @@ func (c sdk) runSession(settle bool) error {
 	previous := last
 	for {
 		select {
+		case <-searchMouse:
+			discovery.request()
 		case <-inspectUSB:
+			discovery.request()
 			count, err := c.count()
 			if err != nil || count != n {
 				return err
 			}
 			found, err := c.inventory(count)
-			if err != nil || !sameControllers(devices, found) {
+			if err != nil || !sameControllers(devices[:n], found) {
 				return err
 			}
 			lastCount = time.Now()
@@ -289,7 +192,7 @@ func (c sdk) runSession(settle bool) error {
 			return nil
 		case q := <-resize:
 			for i, d := range devices {
-				if d.ID == q.ID && q.Zone >= 0 && q.Zone < len(d.Zones) {
+				if !d.G502 && d.ID == q.ID && q.Zone >= 0 && q.Zone < len(d.Zones) {
 					z := d.Zones[q.Zone]
 					if q.Size >= z.Min && q.Size <= z.Max && q.Size <= 4096 {
 						c.send(i, 1000, append(word(q.Zone), word(q.Size)...))
@@ -309,6 +212,27 @@ func (c sdk) runSession(settle bool) error {
 			lastCount = now
 		}
 		mu.Lock()
+		if mouseCount == 0 {
+			// Re-arm an exhausted search once on a new activity burst, not every frame.
+			at := s.Inputs["Souris"].At
+			if at-lastMouseActivity >= 30000 && discovery.attempts >= 3 && !now.Before(discovery.next) {
+				discovery.request()
+			}
+			lastMouseActivity = at
+		}
+		if mouseCount == 0 && discovery.poll(now, search) {
+			d := localMouse()
+			devices = append(devices, d)
+			outputs = append(outputs, deviceFrames{})
+			mouseCount = 1
+			s.Devices = devices
+			if missingInput() == "" && strings.HasSuffix(s.ScanResult, " · absence dans OpenRGB.") {
+				s.ScanResult = ""
+			}
+			if _, ok := s.Config.Maps[d.ID]; !ok {
+				s.Config.Maps[d.ID] = fit(d, n)
+			}
+		}
 		profile := s.Config.Profiles[s.Active]
 		mode := s.Config.TowerMode
 		prime := s.primeID
@@ -326,16 +250,20 @@ func (c sdk) runSession(settle bool) error {
 		}
 
 		for i, d := range devices {
+			f := &outputs[i]
 			m := s.Config.Maps[d.ID]
 			if prime != "" && prime == d.ID && !canPrime(d, now) {
 				prime = ""
 			}
-			if !hold[i].IsZero() {
-				keys[i] = key{profile: -2}
+			if !f.hold.IsZero() {
+				f.key = frameKey{profile: -2}
 			}
-			native[i] = false
-			blue[i] = false
+			f.native = false
+			f.blue = false
 			p := profile
+			if d.G502 && !m.MouseAnimate && (p.Effect == "Vague" || p.Effect == "Respiration") {
+				p.Effect = "Dégradé"
+			}
 			if isBoard(d) {
 				p = boardStyle(profile, s.Config.TowerHold)
 				if d.Split && s.Config.BoardFixed {
@@ -345,108 +273,118 @@ func (c sdk) runSession(settle bool) error {
 			if d.Global && m.Enabled {
 				// A single colour sampled at the device centre, no animation stream.
 				amount := ecoLevel(d, m, now.UnixMilli())
-				k := key{m, amount, 0, s.Active, revision}
-				if k != keys[i] || prev[i] == nil {
-					keys[i] = k
-					frames[i] = solidFrame(d, m, p, amount)
+				k := frameKey{m, amount, 0, s.Active, revision}
+				if k != f.key || f.prev == nil {
+					f.key = k
+					f.frame = solidFrame(d, m, p, amount)
 				} else {
-					frames[i] = prev[i]
+					f.frame = f.prev
 				}
 			} else if d.Direct && d.Count > 0 && m.Enabled {
 				amount := ecoLevel(d, m, now.UnixMilli())
 				if s.ProbeID == d.ID && s.Until > now.UnixMilli() && s.Config.On && !s.Locked {
 					if s.ProbeZone == -1 && isBoard(d) {
-						blue[i] = true
-						frames[i] = blueFrame(d.Count)
-						keys[i] = key{amount: 1, profile: -1}
+						f.blue = true
+						f.frame = blueFrame(d.Count)
+						f.key = frameKey{amount: 1, profile: -1}
 						continue
 					}
-					frames[i] = probe(d, s.ProbeZone, s.ProbeLED, int((s.Until-now.UnixMilli())/1300)%3)
+					f.frame = probe(d, s.ProbeZone, s.ProbeLED, int((s.Until-now.UnixMilli())/1300)%3)
 					if is915(d) {
-						frames[i] = probe(d, s.ProbeZone, s.ProbeLED, 1)
-						for j := 7; j < len(frames[i]); j += 4 {
-							if frames[i][j] != 0 {
-								frames[i][j+1] = 160
+						f.frame = probe(d, s.ProbeZone, s.ProbeLED, 1)
+						for j := 7; j < len(f.frame); j += 4 {
+							if f.frame[j] != 0 {
+								f.frame[j+1] = 160
 							}
 						}
 					}
-					keys[i] = key{amount: 1, profile: -1}
+					f.key = frameKey{amount: 1, profile: -1}
 					continue
 				}
-				native[i] = p.Effect == "Fixe" && d.NativeFixed && !s.Config.DirectFixed
+				f.native = p.Effect == "Fixe" && d.NativeFixed && !s.Config.DirectFixed
 				tick := phase
 				if amount == 0 || p.Effect == "Fixe" || p.Effect == "Dégradé" {
 					tick = 0
 				}
-				k := key{m, amount, tick, s.Active, revision}
-				continuous := prev[i] != nil && keys[i].revision == revision && keys[i].profile == s.Active && keys[i].mapping == m && amount > 0 && keys[i].amount > 0
+				k := frameKey{m, amount, tick, s.Active, revision}
+				continuous := f.prev != nil && f.key.revision == revision && f.key.profile == s.Active && f.key.mapping == m && amount > 0 && f.key.amount > 0
 				if is915(d) || eco(d, m) {
 					rate := capRate(d, m, fps)
 					if !continuous {
-						next[i] = time.Time{}
+						f.next = time.Time{}
 					}
-					if amount > 0 && !due(now, &next[i], min(fps, rate)) {
-						frames[i] = prev[i]
+					if amount > 0 && !due(now, &f.next, min(fps, rate)) {
+						f.frame = f.prev
 						continue
 					}
 				}
-				if k == keys[i] && prev[i] != nil {
-					frames[i] = prev[i]
+				if k == f.key && f.prev != nil {
+					f.frame = f.prev
 					continue
 				}
-				keys[i] = k
-				frames[i] = render(d, m, p, amount, tick)
+				f.key = k
+				f.frame = render(d, m, p, amount, tick)
 				if d.Split && mode == "" && tick != 0 {
-					freezeAccents(d, m, p, amount, frames[i])
+					freezeAccents(d, m, p, amount, f.frame)
 				}
 				if continuous && is915(d) && !m.Raw && p.Effect == "Vague" && p.Speed > 0 {
-					filterKeyboard(frames[i], prev[i], now.Sub(sent[i]))
+					filterKeyboard(f.frame, f.prev, now.Sub(f.sent))
 				}
 			} else {
-				frames[i] = nil
+				f.frame = nil
 			}
 		}
 		mu.Unlock()
-		for i, b := range frames {
+		for i := range outputs {
+			f := &outputs[i]
+			b := f.frame
 			d := devices[i]
-			if !hold[i].IsZero() {
-				if now.Before(hold[i]) && activeProbe != d.ID && b != nil && !isBlack(b) && !native[i] && !blue[i] && mode == "full" && keys[i].revision == primeRevision[i] && keys[i].profile == primeProfile[i] {
-					if checks[i].due(now) {
-						if e := c.verifyBoard(i, d, prev[i], false, &checks[i], now); e != nil {
+			// Never send SDK colours or mode changes to a G502 X PLUS, even at wake.
+			if d.G502 {
+				if mouseCount == 1 {
+					mouse.submit(b)
+				}
+				f.prev = b
+				continue
+			}
+			if !f.hold.IsZero() {
+				if now.Before(f.hold) && activeProbe != d.ID && b != nil && !isBlack(b) && !f.native && !f.blue && mode == "full" && f.key.revision == f.primeRevision && f.key.profile == f.primeProfile {
+					if f.check.due(now) {
+						if e := c.verifyBoard(i, d, f.prev, false, &f.check, now); e != nil {
 							return e
 						}
 					}
 					continue
 				}
-				hold[i] = time.Time{}
+				f.hold = time.Time{}
 				setPrime(d.ID, "", time.Time{})
-				prev[i] = nil
-				checks[i] = boardCheck{}
+				f.prev = nil
+				f.check = boardCheck{}
 			}
-			if prime != "" && prime == d.ID && !native[i] && !blue[i] && d.Split && mode == "full" {
+			if prime != "" && prime == d.ID && !f.native && !f.blue && d.Split && mode == "full" {
 				if seed := uniformColour(b); seed != nil {
 					result, err := c.primeBoard(i, d, seed)
 					if err != nil {
 						return err
 					}
-					sent[i] = time.Now()
-					hold[i] = sent[i].Add(3 * time.Second)
-					primeRevision[i], primeProfile[i] = keys[i].revision, keys[i].profile
-					setPrime(d.ID, result, hold[i])
+					f.sent = time.Now()
+					f.hold = f.sent.Add(3 * time.Second)
+					f.primeRevision, f.primeProfile = f.key.revision, f.key.profile
+					setPrime(d.ID, result, f.hold)
 					recordBoard(d, seed, false, false)
-					prev[i] = seed
-					keys[i] = key{revision: primeRevision[i], profile: primeProfile[i]}
-					checks[i] = boardCheck{Next: sent[i].Add(2 * time.Second)}
-					lastNative[i], wasBlue[i] = false, false
+					f.prev = seed
+					f.key = frameKey{revision: f.primeRevision, profile: f.primeProfile}
+					f.check = boardCheck{Next: f.sent.Add(2 * time.Second)}
+					f.lastNative, f.wasBlue = false, false
 					continue
 				}
 			}
-			same := bytes.Equal(prev[i], b)
-			force := blue[i] != wasBlue[i] || d.Split && (lastNative[i] != native[i] || (!native[i] && previousMode != mode))
+			same := bytes.Equal(f.prev, b)
+			force := f.blue != f.wasBlue || d.Split && (f.lastNative != f.native || (!f.native && previousMode != mode))
 			// The server still holds the previous frame at this point, even when
 			// a different frame is ready. Never compare with unsent colours.
-			if b != nil && prev[i] != nil && !force && d.Split && checks[i].due(now) {
-				if e := c.verifyBoard(i, d, prev[i], lastNative[i], &checks[i], now); e != nil {
+			if b != nil && f.prev != nil && !force && d.Split && f.check.due(now) {
+				if e := c.verifyBoard(i, d, f.prev, f.lastNative, &f.check, now); e != nil {
 					return e
 				}
 			}
@@ -454,14 +392,14 @@ func (c sdk) runSession(settle bool) error {
 				continue
 			}
 			if b != nil && devices[i].Global {
-				if prev[i] != nil && now.Sub(sent[i]) < 500*time.Millisecond && keys[i].amount > 0 {
-					keys[i] = key{}
+				if f.prev != nil && now.Sub(f.sent) < 500*time.Millisecond && f.key.amount > 0 {
+					f.key = frameKey{}
 					continue
 				}
 				if e = c.send(i, 1101, b); e != nil {
 					return e
 				}
-			} else if b != nil && native[i] {
+			} else if b != nil && f.native {
 				command := append([]byte(nil), d.native...)
 				copy(command[len(command)-4:], b[6:10])
 				if e = c.send(i, 1101, command); e != nil {
@@ -470,19 +408,24 @@ func (c sdk) runSession(settle bool) error {
 				recordBoard(d, b, false, true)
 			} else if b != nil {
 				if d.Split && mode == "full" {
-					if prev[i] == nil || lastNative[i] || previousMode != mode {
+					if f.prev == nil || f.lastNative || previousMode != mode {
 						if e = c.takeDirect(i, d); e != nil {
 							return e
 						}
 					}
-				} else if blue[i] != wasBlue[i] || lastNative[i] || prev[i] == nil || (keys[i].amount > 0 && isBlack(prev[i])) {
-					if e = c.send(i, 1100, nil); e != nil {
+				} else if f.blue != f.wasBlue || f.lastNative || f.prev == nil || (f.key.amount > 0 && isBlack(f.prev)) {
+					if d.pixelMode != nil {
+						e = c.send(i, 1101, d.pixelMode)
+					} else {
+						e = c.send(i, 1100, nil)
+					}
+					if e != nil {
 						return e
 					}
 				}
-				split := !blue[i] && d.Split && mode != "full"
+				split := !f.blue && d.Split && mode != "full"
 				if split {
-					e = c.writeZones(i, d, b, prev[i], force)
+					e = c.writeZones(i, d, b, f.prev, force)
 				} else {
 					e = c.send(i, 1050, b)
 				}
@@ -495,19 +438,19 @@ func (c sdk) runSession(settle bool) error {
 			}
 			if d.Split {
 				if b == nil {
-					checks[i] = boardCheck{}
-				} else if prev[i] == nil || force {
-					checks[i] = boardCheck{Next: now.Add(2 * time.Second)}
-				} else if checks[i].Next.IsZero() {
+					f.check = boardCheck{}
+				} else if f.prev == nil || force {
+					f.check = boardCheck{Next: now.Add(2 * time.Second)}
+				} else if f.check.Next.IsZero() {
 					// Stop polling static output after two checks. Sample moving frames
 					// at a lower rate once the initial two checks are complete.
-					checks[i].Next = now.Add(15 * time.Second)
+					f.check.Next = now.Add(15 * time.Second)
 				}
 			}
-			wasBlue[i] = blue[i]
-			lastNative[i] = native[i]
-			prev[i] = b
-			sent[i] = time.Now()
+			f.wasBlue = f.blue
+			f.lastNative = f.native
+			f.prev = b
+			f.sent = time.Now()
 		}
 		previousMode = mode
 		time.Sleep(max(time.Millisecond, time.Second/time.Duration(fps)-time.Since(now)))
@@ -549,76 +492,4 @@ func engine() {
 		case <-time.After(delay):
 		}
 	}
-}
-func render(d Device, m Mapping, p Style, amount, t float64) []byte {
-	b := make([]byte, 6+d.Count*4)
-	le.PutUint32(b, uint32(len(b)))
-	le.PutUint16(b[4:], uint16(d.Count))
-	if amount == 0 {
-		return b
-	}
-	colors := make([][3]float64, len(p.Palette))
-	for i, v := range p.Palette {
-		x, _ := strconv.ParseUint(v[1:], 16, 24)
-		colors[i] = [3]float64{float64(x >> 16), float64(x >> 8 & 255), float64(x & 255)}
-	}
-	light := amount * float64(p.Light) / 100
-	switch p.Effect {
-	case "Respiration":
-		light *= .55 + .45*math.Cos(t*2*math.Pi)
-		t = 0
-	case "Dégradé", "Fixe":
-		t = 0
-	}
-	a := float64(p.Angle) * math.Pi / 180
-	r := float64(m.Rotation) * math.Pi / 180
-	origin := .5 + (float64(m.X-50)*math.Cos(a)+float64(m.Y-50)*.625*math.Sin(a))/100 + t
-	h := float64(m.Height) * .625
-	if h == 0 {
-		h = float64(m.Width) * ratio(shape(d))
-	}
-	for i, pt := range d.Points {
-		pt = project(d, m, i, pt)
-		x := pt[0]
-		if m.Reverse {
-			x = -x
-		}
-		u := origin + (float64(m.Width)*x*math.Cos(a-r)+h*pt[1]*math.Sin(a-r))/100
-		if p.Effect == "Fixe" {
-			u = 0
-		}
-		u = math.Abs(math.Mod(math.Abs(u), 2) - 1)
-		u = 1 - u
-		if p.Effect == "Vague" {
-			u = u * u * (3 - 2*u)
-		}
-		u *= float64(len(colors) - 1)
-		lo := int(u)
-		hi := min(lo+1, len(colors)-1)
-		k := u - float64(lo)
-		var rgb [3]float64
-		for j := range rgb {
-			rgb[j] = colors[lo][j]*(1-k) + colors[hi][j]*k
-		}
-		gray := .299*rgb[0] + .587*rgb[1] + .114*rgb[2]
-		lift := 0.
-		if m.Floor > 0 && gray > 0 {
-			if gray < 255 {
-				lift = math.Max(0, (2.55*float64(m.Floor)-gray)/(255-gray))
-			}
-		}
-		for j, v := range rgb {
-			b[6+4*i+j] = byte(math.Round(((gray+(v-gray)*float64(p.Sat)/100)*(1-lift) + 255*lift) * light))
-		}
-	}
-	return b
-}
-
-func isBlack(b []byte) bool {
-	for _, v := range b[6:] {
-		if v != 0 {
-			return false
-		}
-	}
-	return true
 }

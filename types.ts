@@ -15,6 +15,7 @@ export type Mapping = {
   NoEco: boolean;
   Rate: number;
   Raw: boolean;
+  MouseAnimate?: boolean;
   Keys: string[];
   KeyLayout: number;
   Enabled: boolean;
@@ -35,6 +36,8 @@ export type Mapping = {
   Source: string;
 };
 export type Device = {
+  G502?: boolean;
+  LocalHID?: boolean;
   Global: boolean;
   Matrix: boolean;
   Modes: number;
@@ -59,6 +62,7 @@ export type Device = {
   Zones: { Name: string; Count: number; Min: number; Max: number }[] | null;
 };
 export type Config = {
+  NoUpdates: boolean;
   OpenRGBMode: string;
   BoardRevision: number;
   BoardFixed: boolean;
@@ -78,6 +82,7 @@ export type Config = {
   Maps: Record<string, Mapping>;
 };
 export type State = {
+  ReleaseStatus: string;
   Integration: {
     Service: boolean;
     Managed: boolean;
@@ -114,6 +119,9 @@ export type State = {
       Split: boolean;
     }
   > | null;
+  MouseStatus: string;
+  MouseSearch: string;
+  MouseSearching: boolean;
   StartInfo: string;
   StartOK: boolean;
   LastLogin: number;

@@ -214,9 +214,9 @@ func configure() {
 			_ = os.Rename("config.tmp", "config.json")
 		}
 	}
-	if r.Service && !r.Managed && r.Start != "Désactivé" && prompt("Démarrer le service OpenRGB 10 secondes après la connexion Windows ?\n\nUne tâche système lancera uniquement le service OpenRGB. Cela concerne tous les utilisateurs. Tu peux conserver le mode actuel en choisissant Non.", true) {
-		if policy("fast") != nil {
-			prompt("Configuration non confirmée. Vérifie le démarrage dans Réglages.", false)
+	if r.Service && r.Managed && prompt("Revenir au démarrage différé d’OpenRGB ?\n\nRecommandé si la tour clignote après redémarrage. La tâche de démarrage à 10 secondes sera supprimée pour tous les utilisateurs. Windows pourra attendre quelques minutes avant de lancer OpenRGB. Choisis Non pour conserver le réglage actuel.", true) {
+		if policy("delayed") != nil {
+			prompt("Modification non confirmée. Dans Réglages, vérifie le démarrage différé avant de redémarrer Windows.", false)
 		}
 	}
 }

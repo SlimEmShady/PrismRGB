@@ -20,7 +20,7 @@ func shape(d Device) string {
 		return "Micro"
 	case 0:
 		return "Carte mère"
-	case 5:
+	case 5, 18:
 		n := strings.ToLower(d.Name)
 		for _, k := range []string{"TKL", "75%", "65%", "60%"} {
 			if strings.Contains(n, strings.ToLower(k)) {
@@ -31,6 +31,10 @@ func shape(d Device) string {
 	case 6:
 		return "Souris"
 	case 3:
+		n := strings.ToLower(d.Name)
+		if strings.Contains(n, "aio") || strings.Contains(n, "liquid") || strings.Contains(n, "waterblock") {
+			return "Watercooling"
+		}
 		return "Ventilateur"
 	case 1:
 		return "RAM"

@@ -1,3 +1,18 @@
+## Logitech G502 X PLUS et bouton G5
+
+PrismRGB attend la connexion au SDK OpenRGB. Si la G502 X PLUS ne figure pas dans son inventaire, PrismRGB interroge directement les récepteurs Logitech après stabilisation USB, avec trois tentatives espacées de 20 secondes en cas d’échec. Dans **Réglages → Diagnostic des périphériques → Souris Logitech**, le bouton **Rechercher la G502 via HID++** permet de relancer uniquement cette recherche. Réveille la souris avant de cliquer. Pour une G502 X PLUS unique, les deux détections partagent les réglages après application. Si deux réglages existaient, la détection directe est prioritaire. Vérifie le pilotage une première fois.
+
+ Ferme G HUB et évite les effets ou profils OpenRGB automatiques sur la souris. Si G5 a déjà cessé de fonctionner, désactive son pilotage RGB dans PrismRGB, applique les réglages et rebranche le récepteur LIGHTSPEED.
+
+1. Dans **Disposition**, sélectionne **G502 X PLUS**. Vérifie que le panneau indique **HID++ · 8 LED**.
+2. Coche **Pilotage RGB** et **Activer l’animation de la souris**, puis clique sur **Appliquer**. Choisis une vague dans le Studio. Sans animation, la souris conserve un dégradé fixe.
+3. Vérifie que le statut indique **HID++ actif** avec le numéro de ton profil embarqué. Vérifie G4 et G5 dans le navigateur, puis après un réveil de la souris et une reconnexion du récepteur.
+4. Si l’éclairage est occupé, ferme les autres logiciels qui pilotent la souris. Un nouvel essai a lieu après 15 secondes en cas d’erreur. En cas de perte de G5, désactive le pilotage de la souris, applique et rebranche le récepteur.
+
+PrismRGB lit le mode et le profil, sans réaffecter les touches ni écrire de profil. Il demande la restitution des LED à la désactivation ou à la fermeture normale. Un autre logiciel peut toujours changer le mode de la souris. Le pilote suspend le pilotage si le mode logiciel est détecté. Le pilote est prévu pour une seule G502 X PLUS avec huit LED et les fonctions HID++ correspondantes. Il ne revient jamais au pilotage RGB OpenRGB pour ce modèle reconnu.
+
+La souris reçoit au maximum dix images par seconde. Les trames identiques sont ignorées. La mesure de batterie peut momentanément interrompre les envois. Le clavier et la tour conservent leurs propres cadences.
+
 ## Compatibilité
 
 - **Direct** permet les animations synchronisées sur les LED adressables. Une seule LED logique produit une seule couleur à la fois.
@@ -5,7 +20,7 @@
 - **Aucune LED** peut correspondre à une zone à dimensionner. Vérifie sa documentation.
 - **Lecture seule** indique que le moteur ne reconnaît aucun mode sûr pour piloter les couleurs de ce contrôleur.
 
-Ces indications reposent sur les capacités annoncées par OpenRGB. Après une reprise de veille ou un changement matériel signalé par Windows, PrismRGB relit le SDK. Si la liste reste incomplète, essaie **Réglages → Redétecter les périphériques**.
+Ces indications reposent sur les capacités annoncées par OpenRGB. Après une reprise de veille ou un changement matériel signalé par Windows, PrismRGB relit le SDK. Si la liste reste incomplète, essaie **Réglages → Diagnostic des périphériques → Redétecter les périphériques**.
 
 ## Transférer ses réglages
 
@@ -13,7 +28,7 @@ Partage uniquement l’installateur. Garde ton propre config.json et les sauvega
 
 - **Studio → Exporter** enregistre le profil courant sans l’application associée. Vérifie le nom que tu as donné au profil. Importer crée un nouveau profil.
 - **Disposition → Exporter le plan** enregistre les types, les formes, les positions, les dimensions, l’orientation et l’inversion des LED. Lors de l’import, vérifie les associations proposées, notamment en présence de plusieurs périphériques du même type. Clique sur **Prévisualiser le plan** puis **Appliquer**. Les associations de batterie, les touches personnalisées et le nombre de LED restent locaux.
-- **Réglages → Rapport anonyme** crée un JSON local avec la version, les types, les modes disponibles en nombre, les tailles des zones et la capacité de pilotage. Il exclut les noms, numéros de série, identifiants USB, chemins, profils et données de saisie. Tu peux préciser la marque et le modèle séparément pour faciliter un diagnostic. Aucun envoi automatique.
+- **Réglages → Diagnostic des périphériques → Rapport anonyme** crée un JSON local avec la version, les types, les modes disponibles en nombre, les tailles des zones et la capacité de pilotage. Il exclut les noms, numéros de série, identifiants USB, chemins, profils et données de saisie. Tu peux préciser la marque et le modèle séparément pour faciliter un diagnostic. Aucun envoi automatique.
 
 ## Autonomie
 
@@ -30,7 +45,7 @@ Si le G915 est absent, réveille-le et clique sur Redétecter les périphérique
 
 Les lectures de batterie attendent la connexion OpenRGB puis 5 secondes de stabilisation. La recherche attend que le relevé en cours se termine. Si le G915 manque encore, désactive Lire les batteries Logitech dans Énergie, applique, puis relance la détection. Le premier relevé automatique de chaque appareil détecté ne nécessite plus de frappe ni de mouvement. Si la batterie est inconnue, deux tentatives ciblées suivent après 15 puis 45 secondes, avec une vérification toutes les cinq secondes. Après ces essais, les échecs sont retentés après une minute en activité.
 
-Si la disposition du G915 est enregistrée et activée et que le clavier manque dans OpenRGB, PrismRGB tente une seule recherche automatique par lancement, à partir de 20 secondes après le démarrage et après une frappe récente. La détection et la mesure de batterie se font à tour de rôle.
+En présence d’une carte mère dans OpenRGB, aucune recherche globale automatique ne sera lancée. Sinon, si la disposition du G915 est enregistrée et activée et que le clavier manque dans OpenRGB, PrismRGB tente une seule recherche automatique par absence si seule la détection du clavier manque, à partir de 20 secondes après le démarrage et après une frappe récente. La détection et la mesure de batterie se font à tour de rôle.
 
 ## Diagnostic des batteries
 
@@ -73,6 +88,8 @@ Dans Énergie, sélectionne le clavier et la source Clavier. Clique sur Applique
 Si le compteur revient à zéro mais que le violet semble presque éteint, essaie un plancher de 30 %. Il relève les couleurs sombres avant application de la luminosité et des délais. Pour distinguer la gestion d’énergie interne du clavier, désactive le mode Éco et teste ensuite une couleur fixe claire avec « Jamais de veille ». Compare enfin 30 et 60 FPS à vitesse identique. Un débit trop élevé peut saturer le contrôleur. Les FPS sont un plafond et non une mesure.
 
 ## Disposition et Z890
+
+Dans **Réglages → Éclairage de la tour**, choisis le profil synchronisé, le dégradé immobile ou la première couleur du profil si disponible. Active ou désactive le pilotage dans Disposition. Les options de maintenance sont regroupées dans **OpenRGB → Connexion et mises à jour**.
 
 Le plan affiche le profil sélectionné. Les silhouettes sont des approximations et ne reproduisent pas chaque touche ni l’emplacement exact des LED. Les trois cercles du dessin de carte mère représentent les trois en-têtes, pas un inventaire de tes ventilateurs. La couleur d’un point dépend de sa position, de la taille et de la rotation. Le fond ne simule pas la veille ni l’atténuation individuelle. La forme Ventilateur distribue les points d’un contrôleur en cercle. Les zones ne se déplacent pas séparément.
 

@@ -47,6 +47,16 @@ try {
   await click("Appliquer");
   await click("Disposition");
   await p.waitForSelector(".map");
+  const device = p.locator('select:has(option[value="mouse"])').last();
+  const original = await device.inputValue();
+  await device.selectOption("mouse");
+  await p.getByText("Pilotage RGB", {exact:true}).last().locator("input").check();
+  await p.getByText("Activer l’animation de la souris").locator("input").check();
+  await click("Appliquer");
+  await p.waitForSelector("text=Enregistré");
+  const state = await p.request.post("http://127.0.0.1:17841/api/state", {headers: {"X-Prism":"1"}});
+  if (!(await state.json()).Config.Maps.mouse.MouseAnimate) throw Error("animation setting");
+  await device.selectOption(original);
   await p.waitForTimeout(600);
   await p.screenshot({ path: "../layout.png" });
   const layout = await exported("Exporter le plan");
@@ -82,7 +92,7 @@ try {
     throw Error("layout not applied");
   await p.locator("article").nth(2).click();
   await p.locator("article.chosen b").waitFor();
-  await p.waitForSelector("text=v1.0.0");
+  await p.waitForSelector("text=v1.1.0");
   await p.locator(".keys button").filter({ hasText: "G1" }).first().click();
   await p.screenshot({ path: "../keys.png", fullPage: true });
   await click("Identifier la LED");
@@ -121,7 +131,8 @@ try {
   await click("Appliquer");
   await p.waitForSelector("text=Casque de démonstration", { timeout: 8500 });
   await click("Réglages");
-  await p.getByText("Réinitialiser le mode Direct", { exact: true }).waitFor();
+  if(await p.getByText("Tester le bleu fixe").count()) throw Error("legacy tools");
+  await click("Connexion et mises à jour");
   const modeSelect = p.locator("#openrgb-mode");
   if ((await modeSelect.inputValue()) !== "")
     throw Error("default launch mode");
@@ -131,41 +142,12 @@ try {
     .filter({ hasText: "Démarrer à l’ouverture" })
     .locator("input");
   await startup.check();
-  const freeze = p
-    .locator("label")
-    .filter({ hasText: "Figer l’animation" })
-    .locator("input");
-  const onlyTower = p
-    .locator("label")
-    .filter({ hasText: "Couleur fixe sur la tour uniquement" })
-    .locator("input");
-  await onlyTower.check();
-  await p
-    .locator("label")
-    .filter({ hasText: "Mode fixe" })
-    .locator("select")
-    .selectOption({ label: "Fixe matériel via OpenRGB" });
-  await freeze.check();
-  if (await onlyTower.isChecked()) throw Error("conflicting board options");
-  await p
-    .locator("label")
-    .filter({ hasText: "Pilotage Z890" })
-    .locator("select")
-    .selectOption("sync");
-  await p.waitForSelector("text=ARGB_V2_1 · 240 LED");
-  await click("Rechercher les autres logiciels RGB");
-  await p.waitForSelector("text=Simulation · aucun processus Windows");
+  const towerEffect=p.locator("#tower-effect");
+  await towerEffect.selectOption("fixed");
+  await towerEffect.selectOption("hold");
   await click("Appliquer");
   await p.waitForSelector("text=Commande vérifiée");
-  await click("Vérifier et réparer l’entrée");
-  await p.waitForSelector("text=Enregistré");
-  await click("Tester le bleu fixe");
-  await p.getByText(/Arrêter le bleu/).click();
-  await p.getByText("Tester le bleu fixe", { exact: true }).waitFor();
-  await click("Laisser la carte à OpenRGB");
-  await p.waitForSelector("text=Pilotage désactivé dans Studio.");
-  await click("Reprendre le pilotage");
-  await p.getByText("Laisser la carte à OpenRGB", { exact: true }).waitFor();
+  await click("Diagnostic des périphériques");
   const report = JSON.stringify(await exported("Rapport anonyme"));
   if (/G915|G502|QuadCast|ID|Palette|Source|Name|At"/.test(report))
     throw Error("private data");
@@ -223,6 +205,35 @@ try {
   await friend.getByText("Disposition", { exact: true }).click();
   if ((await friend.locator("article svg").count()) < 4) throw Error("shapes");
   await friend.close();
+  const hid = await b.newPage();
+  hid.setDefaultTimeout(6000);
+  let detected = false;
+  await hid.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.Online = true;
+    data.Demo = false;
+    data.Config.Guided = true;
+    if (!detected) data.Devices = data.Devices.filter(d => d.ID !== "mouse");
+    else {
+      data.Devices.find(d => d.ID === "mouse").LocalHID = true;
+      data.MouseSearch = "G502 X PLUS détectée directement via HID++.";
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await hid.route("**/api/mouse-search", async route => {
+    detected = true;
+    await route.fulfill({ status: 202, body: "" });
+  });
+  await hid.goto("http://127.0.0.1:17841");
+  await hid.getByText("Réglages", {exact:true}).click();
+  await hid.getByText("Diagnostic des périphériques",{exact:true}).click();
+  await hid.getByText("Rechercher la G502 via HID++").click();
+  await hid.getByText("G502 X PLUS détectée directement via HID++.").waitFor();
+  await hid.getByText("Disposition", {exact:true}).click();
+  await hid.locator('select:has(option[value="mouse"])').last().selectOption("mouse");
+  await hid.getByText(/détection directe ·/).waitFor();
+  await hid.close();
   const oldInstance = await p.evaluate(
     async () =>
       (
@@ -236,7 +247,7 @@ try {
   );
   await click("Redémarrer l’agent");
   await p.waitForTimeout(3000);
-  await p.waitForSelector("text=v1.0.0");
+  await p.waitForSelector("text=v1.1.0");
   const newInstance = await p.evaluate(
     async () =>
       (
@@ -250,9 +261,10 @@ try {
   );
   await click("Réglages");
   await p.waitForSelector("text=Commande vérifiée");
+  await click("Connexion et mises à jour");
   if ((await modeSelect.inputValue()) !== "external")
     throw Error("lost launch mode");
-  if (!(await freeze.isChecked()) || !(await startup.isChecked()))
+  if ((await towerEffect.inputValue())!=="hold" || !(await startup.isChecked()))
     throw Error("lost settings");
   await startup.uncheck();
   await click("Appliquer");

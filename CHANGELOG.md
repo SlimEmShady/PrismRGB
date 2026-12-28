@@ -1,3 +1,44 @@
+## PrismRGB 1.1.0 pour Windows x64
+
+- Recherche des versions stables au démarrage, confirmation avant installation et vérification SHA-256. Dans Réglages → Agent Windows, la recherche peut être désactivée ou lancée à la demande.
+- G502 X PLUS avec huit LED pilotées en HID++ pour garder le profil embarqué et le bouton G5. Reprise après veille et réglages communs aux deux méthodes de détection.
+- Réglages de la tour simplifiés, diagnostics regroupés, prise en charge du démarrage différé d’OpenRGB.
+
+**Migration depuis la 1.0.x** — applique tes réglages et lance une fois l’installateur Windows x64. Les versions antérieures ne consultent pas GitHub. Le programme d’installation est non signé.
+
+**Accès privé** — installe GitHub CLI pour Windows à son emplacement standard et connecte un compte autorisé avec `gh auth login --hostname github.com`. Le pilote RGB reste utilisable hors ligne.
+# PrismRGB 1.0.5
+
+- Réglages communs pour une G502 X PLUS unique détectée par OpenRGB ou HID++. Reprise du contrôle des LED après veille avec vérification du profil, sans écriture de profil.
+- Si une source individuelle change, le groupe Souris peut réveiller la G502. L’option stricte conserve le fonctionnement individuel.
+- Réglage unique pour l’effet de la tour. Maintenance OpenRGB et diagnostics repliés. Le démarrage Windows existant est conservé.
+- Validation physique à effectuer avec OpenRGB actif, y compris G5, la veille et le retour du récepteur.
+
+# PrismRGB 1.0.4 — démarrage et détection de la souris
+
+- Si une G502 X PLUS manque dans OpenRGB, recherche HID++ en lecture seule après connexion au SDK. L’ajout local ne change aucun indice OpenRGB et ne redémarre pas les effets des autres appareils.
+- Suppression des recherches globales automatiques pour une souris absente ou si une carte mère est présente. Le bouton de redétection globale reste disponible manuellement.
+- Proposition de retour au démarrage différé si le démarrage à 10 secondes est géré par PrismRGB. Le réglage nécessite une confirmation et concerne tous les utilisateurs. La disparition des flashs après redémarrage reste à vérifier sur la Z890.
+
+# PrismRGB 1.0.3 — validation Windows
+
+- G502 X PLUS avec huit LED — pilotage HID++ séparé du SDK, vérification du profil embarqué, affichage de l’état et restitution à la fermeture. Le prototype isolé a conservé G5 en couleur fixe et en animation. La coexistence avec le service OpenRGB reste à valider sur matériel.
+- Relecture de l’inventaire lors des changements de périphériques Windows, détection des changements de matrice et réarmement de la recherche après retour des appareils.
+- Sélection explicite de modes par LED supplémentaires sur les contrôleurs compatibles. Reconnaissance des claviers auxiliaires et de certains refroidissements liquides.
+- Découpage du moteur, du transport HID et de quatre panneaux Vue. Le cache de rendu regroupe les données par contrôleur.
+- Tests de routage clavier et souris, robustesse des descriptions SDK, concurrence et persistance du réglage d’animation.
+
+# PrismRGB 1.0.2 — essai G502 X PLUS
+
+- Si Direct est déjà actif et Static ne gère qu’une couleur, PrismRGB envoie uniquement les couleurs des LED sans commande de changement de mode.
+- Dégradé figé par défaut sur ce chemin, avec animation optionnelle dans Disposition. Les réglages de veille et de luminosité restent actifs.
+- Si ce mode Direct est inactif, le pilotage reste suspendu. Les contrôleurs avec Static par LED conservent leur chemin existant.
+
+# PrismRGB 1.0.1 — essai G502 X PLUS
+
+- Utilisation du mode Static par LED pour la G502 X PLUS avec animation calculée par PrismRGB. Aucun passage automatique en Direct pour ce modèle.
+- Pilotage indisponible si le serveur ne propose pas de mode Static par LED sans sauvegarde automatique. Les réglages de batterie restent indépendants.
+
 # PrismRGB 1.0.0
 
 - Installation Windows par utilisateur avec raccourcis, migration des réglages et désinstallation.

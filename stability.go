@@ -32,7 +32,7 @@ func sameControllers(a, b []Device) bool {
 	}
 	for i, d := range a {
 		other := b[i]
-		if d.ID != other.ID || d.Count != other.Count || d.Kind != other.Kind || d.Global != other.Global || d.Direct != other.Direct || !slices.Equal(d.Zones, other.Zones) {
+		if d.ID != other.ID || d.Count != other.Count || d.Kind != other.Kind || d.Global != other.Global || d.Direct != other.Direct || d.Modes != other.Modes || d.Matrix != other.Matrix || !slices.Equal(d.Points, other.Points) || !slices.Equal(d.Zones, other.Zones) {
 			return false
 		}
 	}

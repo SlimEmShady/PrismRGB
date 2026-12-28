@@ -113,6 +113,7 @@ func wnd(hwnd, msg, w, l uintptr) uintptr {
 		input(l)
 	case 0xfe:
 		delete(sources, l)
+		scheduleRefresh()
 	case 0x2b1:
 		if w == 7 || w == 8 {
 			mu.Lock()

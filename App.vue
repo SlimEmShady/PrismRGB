@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import OpenRGBSettings from "./OpenRGBSettings.vue";
+import { category } from "./deviceInfo";
+import TowerSettings from "./TowerSettings.vue";
+import BatteryPanel from "./BatteryPanel.vue";
+import MouseLighting from "./MouseLighting.vue";
 import { ref, computed } from "vue";
 import {
   Power,
@@ -228,18 +233,6 @@ function edit() {
   dirty.value = true;
   msg.value = "";
 }
-const primeLabels: Record<string, string> = {
-  renewed: "Direct réappliqué",
-  selected: "Direct sélectionné",
-  colour: "couleur seule, commande Direct indisponible",
-  custom: "mode choisi par OpenRGB",
-};
-async function toggleBoard(board: Device) {
-  if (dirty.value) return;
-  c.value.Maps[board.ID].Enabled = !st.value!.Config.Maps[board.ID].Enabled;
-  edit();
-  await apply();
-}
 async function apply() {
   try {
     await api("save", c.value);
@@ -366,28 +359,9 @@ async function systemAction(action: string) {
   }
 }
 
-const wireless = computed(() =>
-  ["Clavier", "Souris"].filter((k) =>
-    devices.value.some((d) => category(d) === k),
-  ),
-);
-function category(d: Device) {
-  const name = d.Name.toUpperCase().replaceAll(" ", "");
-  return name.includes("G915")
-    ? "Clavier"
-    : name.includes("G502X")
-      ? "Souris"
-      : "";
-}
 function charge(k: string) {
   const b = st.value?.Batteries[k];
   return b && st.value && st.value.Now - b.At < 900000 ? b : null;
-}
-function clock(ms: number) {
-  return new Date(ms).toLocaleTimeString("fr-FR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 const g915 = computed(() =>
   devices.value.find((d) => category(d) === "Clavier"),
@@ -408,21 +382,6 @@ function rescan() {
     return;
   }
   command("rescan");
-}
-function readLabel(k: string) {
-  const v = st.value!;
-  if (v.Reading) return "Lecture en cours…";
-  const b = charge(k);
-  if (b)
-    return (
-      (b.Charging ? "En charge · " : "") +
-      "Relevé à " +
-      clock(b.At) +
-      (v.Attempts[k] > b.At ? " · dernière tentative échouée" : "")
-    );
-  if (v.Attempts[k])
-    return v.Batteries[k] ? "Mesure expirée" : "Aucun niveau obtenu";
-  return "En attente de mesure";
 }
 async function requestBattery() {
   try {
@@ -880,126 +839,7 @@ async function copyReport() {
           </section>
         </aside>
       </div>
-      <section v-if="tab === 2">
-        <div class="row">
-          <h3><BatteryCharging />Batteries Windows</h3>
-          <button
-            v-if="c.WindowsPower"
-            :disabled="!st.Config.WindowsPower || st.WindowsBusy"
-            @click="command('windows')"
-          >
-            {{ st.WindowsBusy ? "Lecture…" : "Actualiser" }}
-          </button>
-        </div>
-        <label
-          >Lire les niveaux publiés par Windows<input
-            type="checkbox"
-            v-model="c.WindowsPower"
-        /></label>
-        <p>
-          Option locale, toutes les 5 minutes. Certains appareils Bluetooth ne
-          publient aucun niveau. La valeur peut être mise en cache par Windows.
-        </p>
-        <template v-if="c.WindowsPower">
-          <p v-if="!st.Config.WindowsPower">
-            Applique pour démarrer la lecture.
-          </p>
-          <p v-else-if="st.WindowsError">{{ st.WindowsError }}</p>
-          <div v-for="(b, id) in st.WindowsLevels" class="device row">
-            {{ b.Name }} · {{ String(id).slice(-4)
-            }}<strong
-              >{{ st.Now - b.At < 900000 ? b.Percent + " %" : "Expiré" }} ·
-              {{ clock(b.At) }}</strong
-            >
-          </div>
-        </template>
-        <label v-if="c.WindowsPower || (wireless.length && !c.NoBattery)"
-          >Afficher les niveaux près de l’horloge<input
-            type="checkbox"
-            v-model="c.HideLevels"
-            :true-value="false"
-            :false-value="true"
-        /></label>
-      </section>
-      <section v-if="tab === 2 && wireless.length">
-        <div class="row">
-          <h3><BatteryCharging />Batteries LIGHTSPEED</h3>
-          <button
-            :disabled="
-              !st.MonitoringReady ||
-              st.Reading ||
-              st.Now - st.LastManual < 15000
-            "
-            @click="requestBattery"
-          >
-            <RefreshCw />{{
-              st.Reading
-                ? "Lecture en cours…"
-                : st.Now - st.LastManual < 15000
-                  ? "Réessayer dans " +
-                    Math.ceil((15000 - st.Now + st.LastManual) / 1000) +
-                    " s"
-                  : "Relever maintenant"
-            }}
-          </button>
-        </div>
-        <p v-if="st.ReadBlock">{{ st.ReadBlock }}</p>
-        <div class="batteryGrid" v-if="!c.NoBattery">
-          <div
-            v-for="k in wireless"
-            :class="{ mouse: k === 'Souris' }"
-            class="chargeCard"
-          >
-            <div class="row">
-              <strong
-                ><component :is="k === 'Clavier' ? Keyboard : Mouse" />
-                {{ k === "Clavier" ? "G915 X LS" : "G502 X PLUS" }}</strong
-              ><b>{{ charge(k) ? charge(k)?.Percent + " %" : "—" }}</b>
-            </div>
-            <div class="meter">
-              <div :style="{ width: (charge(k)?.Percent || 0) + '%' }"></div>
-            </div>
-            <small>{{ readLabel(k) }}</small>
-          </div>
-        </div>
-        <template v-if="!c.NoBattery">
-          <div v-if="st.Reading" class="banner">
-            Interrogation des récepteurs Logitech… (12 s maximum)
-          </div>
-          <div v-else-if="st.LastScan">
-            <p>
-              Dernière tentative à {{ clock(st.LastScan) }} ·
-              {{ st.Found }} niveau(x) obtenu(s)
-            </p>
-            <div v-if="st.ReadError" class="banner">{{ st.ReadError }}</div>
-            <details v-if="st.ReadLog" :open="!!st.ReadError">
-              <summary>Diagnostic USB</summary>
-              <pre
-                style="
-                  white-space: pre-wrap;
-                  overflow-wrap: anywhere;
-                  line-height: 1.55;
-                "
-                >{{ st.ReadLog }}</pre>
-              <button @click="copyReport">Copier le diagnostic</button>
-            </details>
-          </div>
-          <p>
-            Premier relevé après détection, sans frappe ni mouvement. Si une
-            jauge reste vide, deux nouvelles tentatives sont prévues après 15
-            puis 45 secondes. Ensuite, relevé toutes les 5 minutes en activité
-            ou après une minute en cas d’échec. Les mesures expirent après 15
-            minutes.
-          </p>
-        </template>
-        <label
-          >Lire les batteries Logitech<input
-            type="checkbox"
-            v-model="c.NoBattery"
-            :true-value="false"
-            :false-value="true"
-        /></label>
-      </section>
+      <BatteryPanel v-if="tab===2" :st="st" :c="c" :devices="devices" :charge="charge" @windows="command('windows')" @measure="requestBattery" @copy="copyReport" />
       <template v-if="tab === 1 || tab === 2">
         <section v-if="!devices.length">
           Connecte un périphérique compatible pour accéder aux réglages.
@@ -1133,9 +973,10 @@ async function copyReport() {
                 v-model="m.Enabled"
             /></label>
             <p>
-              {{ support(device) }} · {{ device.Modes }} modes ·
+              {{ support(device) }} · {{ device.LocalHID ? "détection directe" : device.Modes + " modes" }} ·
               {{ device.Matrix ? "matrice fournie" : "forme indicative" }}
             </p>
+            <MouseLighting v-if="device.G502 && device.Direct" :mapping="m" :status="st.MouseStatus" />
             <p v-if="device.Global">
               Une couleur est prélevée au centre de la forme au début du cycle.
               Elle reste fixe.
@@ -1337,7 +1178,7 @@ async function copyReport() {
                 }}
                 (réglages appliqués)
               </p>
-              <label v-if="device.Kind === 5 && m.Source.length === 12"
+              <label v-if="(device.Kind === 5 || device.G502) && m.Source.length === 12"
                 >Limiter au seul identifiant choisi<input
                   type="checkbox"
                   v-model="m.Strict"
@@ -1418,7 +1259,7 @@ async function copyReport() {
       <section v-if="tab === 3">
         <div class="row">
           <h3><Power />Démarrage Windows</h3>
-          <button @click="command('startup-settings')" :disabled="st.Demo">
+          <button v-if="c.Startup && !st.StartOK" @click="command('startup-settings')" :disabled="st.Demo">
             Ouvrir les paramètres Windows
           </button>
         </div>
@@ -1430,311 +1271,12 @@ async function copyReport() {
         <p :style="{ color: st.StartOK ? '#71dfc7' : '#ffc277' }">
           {{ st.StartInfo }}
         </p>
-        <p>
-          {{
-            st.LastLogin
-              ? "Dernier lancement silencieux · " +
-                new Date(st.LastLogin).toLocaleString("fr-FR")
-              : "Aucun lancement silencieux enregistré depuis cette mise à jour."
-          }}
-        </p>
-        <p>
-          PrismRGB se connecte dès que le serveur répond. Si Windows bloque le
-          lancement, ouvre Applications → Démarrage.
-        </p>
-        <button v-if="c.Startup" @click="apply" :disabled="dirty">
-          Vérifier et réparer l’entrée
-        </button>
+        <button v-if="c.Startup && !st.StartOK" @click="apply" :disabled="dirty">Réparer le démarrage</button>
       </section>
-      <section v-if="tab === 3">
-        <h3><Monitor />Connexion OpenRGB</h3>
-        <p>
-          {{
-            st.Demo
-              ? "Simulation"
-              : st.Online
-                ? "Connecté · 127.0.0.1:6742"
-                : "En attente du serveur local"
-          }}
-          {{
-            st.Integration.Version ? "· OpenRGB " + st.Integration.Version : ""
-          }}
-        </p>
-        <template v-if="st.Integration.Service">
-          <p>
-            Service Windows · {{ st.Integration.Start }}. PrismRGB attend le
-            serveur existant et ne lance aucune autre instance.
-          </p>
-          <p>
-            Le démarrage rapide lance le service dix secondes après la
-            connexion. Le démarrage différé laisse Windows choisir le délai. Ces
-            réglages concernent tous les utilisateurs et nécessitent une
-            autorisation Windows.
-          </p>
-          <div class="actions" style="flex-wrap: wrap">
-            <button
-              :disabled="st.Integration.Busy || dirty"
-              @click="integration('fast')"
-            >
-              Démarrage rapide · 10 s
-            </button>
-            <button
-              :disabled="st.Integration.Busy || dirty"
-              @click="integration('delayed')"
-            >
-              Démarrage différé
-            </button>
-          </div>
-        </template>
-        <template v-else>
-          <label
-            >Au lancement de PrismRGB<select
-              v-model="c.OpenRGBMode"
-              id="openrgb-mode"
-            >
-              <option value="">OpenRGB réduit près de l’horloge</option>
-              <option value="external">Serveur externe uniquement</option>
-            </select></label
-          >
-          <p>
-            Un serveur existant reste prioritaire. Applique et redémarre pour
-            changer de mode.
-          </p>
-        </template>
-        <div class="actions" style="flex-wrap: wrap">
-          <button
-            :disabled="st.Demo || st.Integration.Busy || dirty"
-            @click="integration('inspect')"
-          >
-            Actualiser la détection
-          </button>
-          <button
-            :disabled="st.Demo || st.Integration.Busy || dirty"
-            @click="
-              integration(st.Integration.Installed ? 'upgrade' : 'install')
-            "
-          >
-            {{
-              st.Integration.Installed
-                ? "Mettre à jour OpenRGB"
-                : "Installer OpenRGB"
-            }}
-          </button>
-        </div>
-        <p>
-          WinGet recherche la dernière version disponible et l’installe après ta
-          confirmation. Une mise à jour peut interrompre l’éclairage.
-        </p>
-        <p v-if="st.Integration.Result" role="status">
-          {{ st.Integration.Result }}
-        </p>
-      </section>
-      <section
-        v-if="tab === 3 && devices.some((d) => d.Kind === 0 && d.Direct)"
-      >
-        <h3><Monitor />Stabilité de la tour</h3>
-        <p>
-          Les animations suivent la fréquence générale réglée à {{ c.FPS }} FPS.
-          Une couleur ou un dégradé stable ne déclenche plus de rappels
-          périodiques.
-        </p>
-        <template v-if="devices.some((d) => d.Split)">
-          <label
-            >Couleur fixe sur la tour uniquement<input
-              type="checkbox"
-              v-model="c.BoardFixed"
-              @change="c.TowerHold = false"
-          /></label>
-          <p>
-            La tour utilise la première couleur du profil. Les autres appareils
-            gardent leur effet.
-          </p>
-          <label v-if="devices.some((d) => d.NativeFixed)"
-            >Mode fixe<select v-model="c.DirectFixed">
-              <option :value="false">Fixe matériel via OpenRGB</option>
-              <option :value="true">Direct · envoi unique</option>
-            </select></label
-          >
-          <label
-            >Pilotage Z890<select v-model="c.TowerMode">
-              <option value="">ARGB animé · accents fixes</option>
-              <option value="sync">Toutes les zones animées séparément</option>
-              <option value="full">Direct groupé · 0.4.2</option>
-            </select></label
-          >
-          <p>
-            Le mode Direct groupé utilise une seule trame pour toute la carte.
-            Les options par zone restent disponibles pour comparer.
-          </p>
-        </template>
-        <div
-          class="boardReport"
-          v-for="board in devices.filter((d) => d.Kind === 0 && d.Direct)"
-          :key="board.ID"
-        >
-          <strong>{{ board.Name }}</strong>
-          <button :disabled="dirty" @click="toggleBoard(board)">
-            {{
-              st.Config.Maps[board.ID]?.Enabled
-                ? "Laisser la carte à OpenRGB"
-                : "Reprendre le pilotage"
-            }}
-          </button>
-          <p>
-            Ce choix est enregistré. Quand OpenRGB garde la main, choisis la
-            couleur de la tour dans son interface. Les autres appareils restent
-            synchronisés par PrismRGB.
-          </p>
-          <template
-            v-if="
-              board.Split &&
-              st.Config.TowerMode === 'full' &&
-              st.Config.Maps[board.ID]?.Enabled
-            "
-          >
-            <button
-              :disabled="
-                dirty ||
-                !st.Online ||
-                !st.Config.On ||
-                st.Until > st.Now ||
-                (st.Boards?.[board.ID]?.PrimeUntil || 0) > st.Now
-              "
-              @click="command('board-init', { ID: board.ID })"
-            >
-              Réinitialiser le mode Direct
-            </button>
-            <p>
-              Sur demande, PrismRGB applique une couleur du profil pendant trois
-              secondes, puis reprend l’effet. Les tailles des zones sont
-              conservées.
-            </p>
-            <p v-if="st.Boards?.[board.ID]?.PrimeResult">
-              Initialisation ·
-              {{ primeLabels[st.Boards[board.ID].PrimeResult] }}
-              {{
-                st.Boards[board.ID].PrimeUntil > st.Now
-                  ? "· couleur fixe en cours"
-                  : ""
-              }}
-            </p>
-          </template>
-          <p>
-            Test bleu fixe pendant 15 s · un seul envoi direct, sans veille ni
-            profil. Retour automatique à tes réglages.
-          </p>
-          <button
-            v-if="
-              st.ProbeZone === -1 &&
-              st.ProbeID === board.ID &&
-              st.Until > st.Now
-            "
-            @click="command('board-test', { ID: '' })"
-          >
-            Arrêter le bleu · {{ Math.ceil((st.Until - st.Now) / 1000) }} s
-          </button>
-          <button
-            v-else
-            :disabled="
-              dirty ||
-              !st.Config.On ||
-              !st.Config.Maps[board.ID]?.Enabled ||
-              (!st.Online && !st.Demo)
-            "
-            @click="command('board-test', { ID: board.ID })"
-          >
-            Tester le bleu fixe
-          </button>
-          <p>
-            {{
-              board.Zones?.filter((z) =>
-                z.Name.toUpperCase().startsWith("ARGB"),
-              )
-                .map((z) => z.Name + " · " + z.Count + " LED")
-                .join("　")
-            }}
-          </p>
-          <p v-if="!st.Online && !st.Demo">OpenRGB hors ligne.</p>
-          <p v-else-if="!st.Config.Maps[board.ID]?.Enabled">
-            Pilotage désactivé dans Studio.
-          </p>
-          <template v-else-if="st.Boards?.[board.ID]">
-            <p>
-              {{
-                st.Boards[board.ID].Native
-                  ? "Fixe matériel"
-                  : st.Boards[board.ID].Split
-                    ? "Par zone"
-                    : "Envoi groupé"
-              }}
-              · {{ st.Boards[board.ID].Frames }} trames · dernier envoi à
-              {{ clock(st.Boards[board.ID].At) }}
-            </p>
-            <p
-              v-if="
-                st.Boards[board.ID].Entry &&
-                !st.Boards[board.ID].Native &&
-                !st.Boards[board.ID].Split
-              "
-            >
-              {{
-                st.Boards[board.ID].Entry === "preserved"
-                  ? "Mode Direct conservé sans changement"
-                  : st.Boards[board.ID].Entry === "explicit"
-                    ? "Mode Direct demandé à OpenRGB"
-                    : "Sélection automatique du mode par OpenRGB"
-              }}
-            </p>
-            <p v-if="st.Boards[board.ID].Reads">
-              Dernière comparaison · {{ st.Boards[board.ID].Verification
-              }}<br />
-              {{ st.Boards[board.ID].Matched }} identiques ·
-              {{ st.Boards[board.ID].Changed }} différentes ·
-              {{ st.Boards[board.ID].Unavailable }} indisponibles
-            </p>
-            <p v-else-if="board.Split">Première comparaison en attente…</p>
-            <p v-if="board.Split">
-              Trames entièrement noires envoyées depuis la connexion ·
-              {{ st.Boards[board.ID].BlackFrames }}<br />Ces comparaisons
-              portent sur les couleurs mémorisées par OpenRGB. Elles ne mesurent
-              pas la lumière émise.
-            </p>
-            <p v-if="st.Boards[board.ID].NonBlack">
-              <i :style="{ background: st.Boards[board.ID].First }"></i
-              >{{ st.Boards[board.ID].First }} ·
-              {{ st.Boards[board.ID].NonBlack }} / {{ board.Count }} LED avec
-              couleur
-            </p>
-            <p v-else style="color: #ffc277">
-              Trame noire · vérifie l’alimentation générale, la première couleur
-              du profil, les luminosités et la veille.
-            </p>
-          </template>
-          <p v-else>En attente d’une trame.</p>
-        </div>
-        <p>
-          Après environ 2 puis 7 secondes, même en animation, PrismRGB relit le
-          réglage de la Z890 dans OpenRGB. Cette vérification ne mesure pas la
-          lumière réelle.
-        </p>
-        <button @click="command('rgb-apps')">
-          Rechercher les autres logiciels RGB
-        </button>
-        <p v-if="st.RGBApps">{{ st.RGBApps }}</p>
-        <label
-          >Figer l’animation de la carte mère<input
-            type="checkbox"
-            v-model="c.TowerHold"
-            @change="c.BoardFixed = false"
-        /></label>
-        <p>
-          La pause conserve un dégradé fixe sur les sorties de la carte mère, y
-          compris les ventilateurs ARGB qui y sont branchés. Le clavier et la
-          souris restent animés.
-        </p>
-        <p>Connexions au SDK depuis le lancement · {{ st.SDKStarts }}</p>
-      </section>
-      <section v-if="tab === 3">
+      <OpenRGBSettings v-if="tab===3" :st="st" :c="c" :dirty="dirty" @manage="integration" />
+      <TowerSettings v-if="tab===3" :c="c" :devices="devices" />
+      <section v-if="tab===3">
+        <details class="advanced"><summary>Diagnostic des périphériques</summary>
         <div class="row">
           <h3><Monitor />Compatibilité</h3>
           <div class="actions">
@@ -1768,8 +1310,14 @@ async function copyReport() {
           forme au début du cycle. Lecture seule indique qu’aucun mode
           exploitable n’a été identifié.
         </p>
-      </section>
-      <section v-if="tab === 3">
+      <template v-if="!st.Demo">
+        <h3>Souris Logitech</h3>
+        <p>{{ st.MouseSearch || (st.Online ? "En attente de stabilisation USB…" : "En attente du serveur OpenRGB…") }}</p>
+        <button v-if="!devices.some(d => d.G502)" :disabled="!st.Online || st.MouseSearching || st.Scanning" @click="command('mouse-search')">
+          <RefreshCw /> Rechercher la G502 via HID++
+        </button>
+        <p>Cette recherche ne relance pas la détection de la carte mère.</p>
+      </template>
         <div class="row">
           <h3>
             <Keyboard />
@@ -1815,13 +1363,15 @@ async function copyReport() {
           peuvent s’interrompre quelques secondes. La lecture des batteries
           reprend 5 s après la recherche.
         </p>
+        </details>
       </section>
       <section v-if="tab === 3">
         <h3>Agent Windows · v{{ st.Version }}</h3>
-        <p>
-          Pour mettre à jour PrismRGB, lance le nouvel installateur Windows. Tes
-          profils restent enregistrés sur ce PC.
-        </p>
+        <label>Rechercher les mises à jour au démarrage
+          <input type="checkbox" :checked="!c.NoUpdates" @change="c.NoUpdates = !($event.target as HTMLInputElement).checked" />
+        </label>
+        <p role="status">{{st.ReleaseStatus || "Dépôt privé · nécessite GitHub CLI connecté à GitHub.com."}}</p>
+        <button :disabled="dirty || st.Demo" @click="command('check-release')">Vérifier maintenant</button>
         <div class="actions" style="flex-wrap: wrap">
           <button @click="systemAction('restart')">
             <RefreshCw /> Redémarrer l’agent

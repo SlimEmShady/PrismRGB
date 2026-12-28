@@ -35,6 +35,7 @@ type Mapping struct {
 	KeyLayout                                           int
 	Keys                                                [32]string
 	Rate                                                int
+	MouseAnimate                                        bool
 	Raw                                                 bool
 	Height, Floor                                       int
 	Shape                                               string
@@ -44,6 +45,7 @@ type Mapping struct {
 	Source                                              string
 }
 type Config struct {
+	NoUpdates             bool
 	OpenRGBMode           string
 	BoardRevision         int
 	BoardFixed            bool
@@ -63,6 +65,8 @@ type Input struct {
 }
 type Device struct {
 	directMode     []byte
+	pixelMode      []byte
+	G502, LocalHID bool
 	NativeFixed    bool
 	activeMode     int
 	activeName     string
@@ -88,6 +92,9 @@ type Zone struct {
 	Min, Max, Count int
 }
 type State struct {
+	ReleaseStatus                 string
+	MouseStatus, MouseSearch      string
+	MouseSearching                bool
 	Integration                   Integration
 	primeID                       string
 	Missing                       string
@@ -172,6 +179,19 @@ func (c Config) valid() bool {
 	return true
 }
 func save(c Config) error {
+	var single *Device
+	for i := range s.Devices {
+		if s.Devices[i].G502 {
+			if single != nil {
+				single = nil
+				break
+			}
+			single = &s.Devices[i]
+		}
+	}
+	if single != nil {
+		syncMouseMapping(c.Maps, *single, true)
+	}
 	if s.Integration.Service {
 		c.OpenRGBMode = "external"
 	}
@@ -202,6 +222,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 	defer mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
+	case "/api/check-release":
+		if !s.Demo {
+			go checkRelease()
+		}
 	case "/api/rgb-apps":
 		s.RGBApps = rgbApps()
 	case "/api/startup-settings":
@@ -312,6 +336,17 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/api/connect":
 		go connect()
+	case "/api/mouse-search":
+		if !s.Online || s.Demo || s.Scanning || s.MouseSearching || hasG502(s.Devices) {
+			http.Error(w, "Recherche indisponible.", 409)
+			return
+		}
+		select {
+		case searchMouse <- struct{}{}:
+			w.WriteHeader(202)
+		default:
+			w.WriteHeader(409)
+		}
 	case "/api/rescan":
 		if !s.Online || s.Demo || s.Scanning || time.Now().Before(nextScan) {
 			http.Error(w, "Attends la connexion OpenRGB et 15 s entre deux recherches.", 409)
@@ -418,8 +453,10 @@ func main() {
 	go batteryLoop()
 	go windowsLoop()
 	if !s.Demo {
+		mouse.start()
 		go engine()
 		go launchServer(silent)
+		startReleaseCheck()
 	}
 	go func() {
 		for {
@@ -464,6 +501,9 @@ func activity(key, name string) {
 	mu.Lock()
 	defer mu.Unlock()
 	now := time.Now().UnixMilli()
+	if key == "Souris" && now-s.Inputs[key].At >= 5000 {
+		mouse.wake.Store(true)
+	}
 	s.Inputs[key] = Input{name, now}
 }
 func defaultMap(i int) Mapping {
@@ -474,6 +514,9 @@ func lastInput(d Device, m Mapping) int64 {
 		return 0
 	}
 	at := s.Inputs[m.Source].At
+	if d.G502 && len(m.Source) == 12 && !m.Strict {
+		at = max(at, s.Inputs["Souris"].At)
+	}
 	if d.Kind == 5 && len(m.Source) == 12 && !m.Strict {
 		at = max(at, s.Inputs["Clavier"].At)
 	}

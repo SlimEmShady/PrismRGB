@@ -149,6 +149,9 @@ func deferLaunch(mode string) bool {
 	return running || mode == "external" || s.Online
 }
 func quit() {
+	if !s.Demo {
+		mouse.stop()
+	}
 	closeUI()
 	removeIcons()
 	if launching.TryLock() {

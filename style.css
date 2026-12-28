@@ -609,3 +609,7 @@ button.device {
 .boardReport{background:#12121b;padding:15px 18px;border:1px solid var(--border);border-radius:12px;margin:12px 0}
 .boardReport p{margin:8px 0 0}
 .boardReport i{display:inline-block;width:14px;height:14px;border:1px solid #ffffff50;border-radius:4px;vertical-align:middle;margin-right:8px}
+.advanced { margin-top: 12px; }
+.advanced > summary { cursor:pointer; padding: 10px 0; color:#bfbbde; font-weight:600; }
+.advanced[open] > summary, .advanced > summary:hover { color:#eeeaff; }
+.advanced > .actions { margin-top:12px; flex-wrap:wrap; }
