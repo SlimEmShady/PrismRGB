@@ -2,17 +2,17 @@ Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
-Name "PrismRGB 1.1.0"
-OutFile "..\out\PrismRGB-Setup-1.1.0-x64.exe"
+Name "PrismRGB 1.1.4"
+OutFile "..\out\PrismRGB-Setup-1.1.4-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\PrismRGB"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "1.1.0.0"
+VIProductVersion "1.1.4.0"
 VIAddVersionKey "ProductName" "PrismRGB"
-VIAddVersionKey "ProductVersion" "1.1.0"
+VIAddVersionKey "ProductVersion" "1.1.4"
 VIAddVersionKey "FileDescription" "Installation de PrismRGB"
-VIAddVersionKey "FileVersion" "1.1.0"
+VIAddVersionKey "FileVersion" "1.1.4"
 VIAddVersionKey "LegalCopyright" "PrismRGB contributors"
 !define MUI_ICON "..\public\favicon.ico"
 !define MUI_UNICON "..\public\favicon.ico"
@@ -53,7 +53,7 @@ Section
   CreateShortcut "$DESKTOP\PrismRGB.lnk" "$INSTDIR\PrismRGB.exe"
   !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PrismRGB"
   WriteRegStr HKCU "${KEY}" "DisplayName" "PrismRGB"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.1.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.1.4"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\PrismRGB.exe"

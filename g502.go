@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"time"
 )
 
 func g502Name(name string) bool {
@@ -38,8 +39,24 @@ func (l *mouseLink) check() error {
 	if len(m) == 0 {
 		return fmt.Errorf("Souris sans réponse")
 	}
-	if m[0] != 1 {
-		return fmt.Errorf("Mode logiciel détecté · ferme G HUB et rebranche le récepteur")
+	if m[0] == 2 {
+		// Return to the onboard operating mode without writing the profile.
+		// Only do this before claiming LEDs. If another client switches modes
+		// mid-session, release and reconnect so begin() can recover cleanly.
+		if l.claimed {
+			return fmt.Errorf("Mode Logitech Host pendant le pilotage · restitution puis reprise automatique")
+		}
+		l.q(l.mode, 1, 1) // 0x8100 SetMode(Onboard)
+		for attempt := 0; attempt < 4; attempt++ {
+			time.Sleep(80 * time.Millisecond)
+			m = read(2, 1)
+			if len(m) > 0 && m[0] == 1 {
+				break
+			}
+		}
+	}
+	if len(m) == 0 || m[0] != 1 {
+		return fmt.Errorf("Le récepteur reste en mode logiciel · vérifie les services Logitech actifs")
 	}
 	p := read(4, 2)
 	if len(p) < 2 {
@@ -70,12 +87,29 @@ func (l *mouseLink) identify() error {
 }
 func (l *mouseLink) effects() (fixed, count byte, err error) {
 	state := l.q(l.zone, 5, 0)
-	if len(state) < 2 || state[1] != 0 {
-		return 0, 0, fmt.Errorf("Éclairage occupé ou inaccessible")
+	if len(state) < 3 {
+		return 0, 0, fmt.Errorf("État du contrôle LED indisponible")
 	}
-	if len(state) > 2 {
-		l.events = state[2]
+	// fn5 returns [reserved, software-control flags, event flags]. A previous
+	// PrismRGB/OpenRGB session can leave flags behind after an interrupted exit.
+	// Release that stale ownership, then verify the device is available before
+	// claiming it with the G502-specific notification mask.
+	if state[1] != 0 || state[2] != 0 {
+		l.q(l.zone, 5, 1, 0, 0)
+		cleared := false
+		for attempt := 0; attempt < 4; attempt++ {
+			time.Sleep(80 * time.Millisecond)
+			state = l.q(l.zone, 5, 0)
+			if len(state) >= 3 && state[1] == 0 && state[2] == 0 {
+				cleared = true
+				break
+			}
+		}
+		if !cleared {
+			return 0, 0, fmt.Errorf("OpenRGB ou un autre logiciel garde le contrôle des LED")
+		}
 	}
+	l.events = 0
 	info := l.q(l.zone, 0, 255, 255, 0)
 	if len(info) < 3 || info[2] != 1 {
 		return 0, 0, fmt.Errorf("Une zone LED attendue")

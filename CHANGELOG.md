@@ -1,3 +1,23 @@
+# PrismRGB 1.1.4
+
+- Version de diffusion du correctif HID++ validé sur la G502 X PLUS : PrismRGB libère et vérifie
+  les anciens indicateurs de contrôle LED avant de reprendre le pilotage, sans débrancher le récepteur.
+
+# PrismRGB 1.1.3
+
+- Libère et vérifie l’ancien contrôle HID++ des LED après une fermeture interrompue, puis reprend le pilotage G502 avec son masque d’événements dédié.
+- Le message de conflit précise si OpenRGB ou un autre logiciel conserve encore le contrôle.
+
+# PrismRGB 1.1.2
+
+- Si la G502 X PLUS est en mode Host, PrismRGB demande le retour au mode embarqué avant de piloter les huit LED, puis relit et vérifie le profil actif.
+- Aucun profil, bouton ni réglage enregistré n’est réécrit. Un changement de mode pendant une session déclenche une restitution puis une reprise contrôlée.
+
+# PrismRGB 1.1.1
+
+- Réveille automatiquement la recherche HID++ de la G502 après un mouvement de souris si elle manque de l’inventaire OpenRGB.
+- Limite les demandes à une par tranche de 20 secondes et n’effectue aucune redétection globale d’OpenRGB.
+
 ## PrismRGB 1.1.0 pour Windows x64
 
 - Recherche des versions stables au démarrage, confirmation avant installation et vérification SHA-256. Dans Réglages → Agent Windows, la recherche peut être désactivée ou lancée à la demande.

@@ -497,14 +497,29 @@ func main() {
 	})}
 	server.Serve(l)
 }
+
+var lastMouseDiscovery time.Time
+
 func activity(key, name string) {
 	mu.Lock()
-	defer mu.Unlock()
-	now := time.Now().UnixMilli()
-	if key == "Souris" && now-s.Inputs[key].At >= 5000 {
+	nowTime := time.Now()
+	now := nowTime.UnixMilli()
+	searchMouseNow := false
+	if key == "Souris" {
 		mouse.wake.Store(true)
+		if s.Online && !s.Demo && !hasG502(s.Devices) && nowTime.Sub(lastMouseDiscovery) >= 20*time.Second {
+			lastMouseDiscovery = nowTime
+			searchMouseNow = true
+		}
 	}
 	s.Inputs[key] = Input{name, now}
+	mu.Unlock()
+	if searchMouseNow {
+		select {
+		case searchMouse <- struct{}{}:
+		default:
+		}
+	}
 }
 func defaultMap(i int) Mapping {
 	return Mapping{X: 50, Y: 15 + i%5*17, Width: 65, Light: 100, Dim: 30, Level: 15, Off: 60, Fade: 500}
