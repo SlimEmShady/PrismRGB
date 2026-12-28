@@ -1,3 +1,8 @@
+# PrismRGB 1.2.2
+
+- Fixed the startup race that could show a blank desktop window after an update.
+- The desktop window now waits for the local UI server before opening.
+
 # PrismRGB 1.2.1
 
 - Interface en anglais et en français, avec sélection automatique de la langue au premier lancement.

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"math"
@@ -150,6 +151,24 @@ func refresh() {
 	case reload <- true:
 	default:
 	}
+}
+
+// waitForUIReady prevents the desktop WebView from navigating before the
+// embedded UI server has started accepting requests.
+func waitForUIReady() bool {
+	client := http.Client{Timeout: 500 * time.Millisecond}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		res, err := client.Get(site + "/")
+		if err == nil {
+			res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				return true
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return false
 }
 func id(x string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(x)))[:12] }
 func (c Config) valid() bool {
@@ -476,9 +495,6 @@ func main() {
 	}()
 	sub, _ := fs.Sub(web, "dist")
 	files := http.FileServer(http.FS(sub))
-	if !silent {
-		go browser()
-	}
 	server := http.Server{ReadHeaderTimeout: 4 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'")
 		w.Header().Set("Cache-Control", "no-store")
@@ -496,7 +512,14 @@ func main() {
 		}
 		files.ServeHTTP(w, r)
 	})}
-	server.Serve(l)
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(l) }()
+	if !silent && waitForUIReady() {
+		go browser()
+	}
+	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return
+	}
 }
 
 var lastMouseDiscovery time.Time
