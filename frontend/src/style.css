@@ -231,6 +231,25 @@ h3 svg,
 .slider span {
   color: var(--accent);
 }
+.agent-heading {
+  flex-wrap: wrap;
+}
+.agent-heading a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+.agent-heading a:hover,
+.agent-heading a:focus-visible {
+  text-decoration: underline;
+}
+.agent-heading a svg {
+  width: 15px;
+  height: 15px;
+}
 .tiles {
   margin-top: 20px;
   display: grid;

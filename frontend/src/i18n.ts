@@ -6,6 +6,8 @@ const english: Record<string, string> = {
   "Disposition": "Layout",
   "Économie d’énergie": "Power saving",
   "Réglages": "Settings",
+  "PrismRGB sur GitHub": "PrismRGB on GitHub",
+  "Impossible d’ouvrir GitHub. Copie l’adresse du lien.": "Could not open GitHub. Copy the link address.",
   "Appliquer": "Apply",
   "Enregistrer et fermer": "Save and close",
   "Choisis les appareils à éclairer": "Choose devices to light",

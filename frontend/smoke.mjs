@@ -368,6 +368,29 @@ try {
       .getByText(french ? "Réglages" : "Settings", { exact: true })
       .first()
       .click();
+    const repo = view.getByRole("link", {
+      name: french ? "PrismRGB sur GitHub" : "PrismRGB on GitHub",
+      exact: true,
+    });
+    const destination = "https://github.com/SlimEmShady/PrismRGB";
+    if ((await repo.getAttribute("href")) !== destination)
+      throw Error("wrong project URL");
+    if (french) {
+      // Emulate the fixed WebView2 binding, without starting a browser.
+      let calls = 0;
+      await view.exposeFunction("openPrismRepository", () => calls++);
+      await repo.click();
+      if (calls !== 1) throw Error("missing desktop link action");
+    } else {
+      await view.context().route(destination, (route) =>
+        route.fulfill({ contentType: "text/html", body: "Repository" }),
+      );
+      const [popup] = await Promise.all([view.waitForEvent("popup"), repo.click()]);
+      await popup.waitForURL(destination);
+      if (await popup.evaluate(() => window.opener !== null))
+        throw Error("external page has access to PrismRGB");
+      await popup.close();
+    }
     await install.click();
     await modal
       .getByRole("button", {

@@ -12,6 +12,7 @@ import { ref, computed, watch } from "vue";
 import { systemLanguage, type Language } from "./i18n";
 import {
   Power,
+  ExternalLink,
   Sun,
   Settings2,
   Keyboard,
@@ -399,6 +400,19 @@ async function integration(Action: string) {
   }
   await command("integration", { Action });
 }
+async function openRepository(event: MouseEvent) {
+  const { openPrismRepository } = window as Window & {
+    openPrismRepository?: () => Promise<void>;
+  };
+  if (!openPrismRepository) return;
+  event.preventDefault();
+  try {
+    await openPrismRepository();
+  } catch {
+    msg.value = "Impossible d’ouvrir GitHub. Copie l’adresse du lien.";
+  }
+}
+
 async function systemAction(action: string) {
   if (dirty.value) {
     await apply();
@@ -1489,7 +1503,17 @@ poll();
         </details>
       </section>
       <section v-if="tab === 3">
-        <h3>Agent Windows · v{{ st.Version }}</h3>
+        <div class="row agent-heading">
+          <h3>Agent Windows · v{{ st.Version }}</h3>
+          <a
+            href="https://github.com/SlimEmShady/PrismRGB"
+            target="_blank"
+            rel="noopener noreferrer"
+            @click="openRepository"
+          >
+            PrismRGB sur GitHub <ExternalLink aria-hidden="true" />
+          </a>
+        </div>
         <label
           >Rechercher les mises à jour au démarrage
           <input

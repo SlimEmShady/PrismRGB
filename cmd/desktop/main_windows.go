@@ -1,13 +1,21 @@
 package main
 
 import (
-	"github.com/jchv/go-webview2"
-	"github.com/jchv/go-webview2/webviewloader"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/jchv/go-webview2"
+	"github.com/jchv/go-webview2/webviewloader"
+	"golang.org/x/sys/windows"
 )
+
+// Keep the embedded window on the local UI. The web page cannot choose the URL.
+func openPrismRepository() error {
+	const url = "https://github.com/SlimEmShady/PrismRGB"
+	return windows.ShellExecute(0, nil, windows.StringToUTF16Ptr(url), nil, nil, windows.SW_SHOWNORMAL)
+}
 
 // The UI process can exit independently. The agent has no WebView dependency.
 func main() {
@@ -43,6 +51,7 @@ func main() {
 		os.Exit(2)
 	}
 	defer w.Destroy()
+	_ = w.Bind("openPrismRepository", openPrismRepository)
 	w.Navigate("http://127.0.0.1:17841/")
 	w.Run()
 }
