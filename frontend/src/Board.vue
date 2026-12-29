@@ -363,6 +363,8 @@ function drag(e: PointerEvent, d: Device, resize = false) {
           <rect x="45" y="11" width="12" height="20" rx="5" fill="#444055" />
           <path
             d="M22 66Q57 96 87 67"
+            pathLength="80"
+            :stroke-dasharray="d.G502 ? '8 2' : undefined"
             stroke="white"
             stroke-width="4"
             fill="none"

@@ -134,7 +134,7 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 		stableAfter = time.Now().Add(5 * time.Second)
 	}
 	s.Devices = devices
-	if missingInput() == "" {
+	if hasModel("Clavier") || missingInput() == "" {
 		triedRecovery = false
 	}
 	if s.ScanResult == "Relecture du matériel…" || strings.HasSuffix(s.ScanResult, " · absence dans OpenRGB.") {
@@ -193,7 +193,7 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 			}
 			lastCount = time.Now()
 		case <-rescan:
-			return c.recoverDevices()
+			return c.handleRescan()
 		case <-reload:
 			return nil
 		case q := <-resize:
@@ -251,10 +251,11 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 		phase = math.Mod(phase+math.Min(.08, now.Sub(previous).Seconds())*float64(profile.Speed)/200, 2)
 		s.Phase = phase
 		previous = now
-		if profile.Effect == "Fixe" || profile.Effect == "Dégradé" || !s.Config.On {
+		if profile.Effect == "Fixe" || profile.Effect == "Dégradé" || !s.Config.On || (s.Locked && s.Config.Lock) {
 			fps = min(fps, 10)
 		}
 
+		wakeAt := now.Add(time.Second / time.Duration(fps))
 		for i, d := range devices {
 			f := &outputs[i]
 			m := s.Config.Maps[d.ID]
@@ -296,7 +297,7 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 						continue
 					}
 					f.frame = probe(d, s.ProbeZone, s.ProbeLED, int((s.Until-now.UnixMilli())/1300)%3)
-					if is915(d) {
+					if is915(d) || d.G502 {
 						f.frame = probe(d, s.ProbeZone, s.ProbeLED, 1)
 						for j := 7; j < len(f.frame); j += 4 {
 							if f.frame[j] != 0 {
@@ -314,12 +315,17 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 				}
 				k := frameKey{m, amount, tick, s.Active, revision}
 				continuous := f.prev != nil && f.key.revision == revision && f.key.profile == s.Active && f.key.mapping == m && amount > 0 && f.key.amount > 0
-				if is915(d) || eco(d, m) {
-					rate := capRate(d, m, fps)
-					if !continuous {
-						f.next = time.Time{}
+				// Wake at the earliest controller deadline. Sampling 20 Hz only on
+				// 24 Hz ticks would alternate between 42 and 83 ms intervals.
+				if !continuous || amount == 0 {
+					f.next = time.Time{}
+				}
+				if amount > 0 && (p.Effect == "Vague" || p.Effect == "Respiration") {
+					ready := due(now, &f.next, capRate(d, m, fps))
+					if f.next.Before(wakeAt) {
+						wakeAt = f.next
 					}
-					if amount > 0 && !due(now, &f.next, min(fps, rate)) {
+					if !ready {
 						f.frame = f.prev
 						continue
 					}
@@ -459,7 +465,7 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 			f.sent = time.Now()
 		}
 		previousMode = mode
-		time.Sleep(max(time.Millisecond, time.Second/time.Duration(fps)-time.Since(now)))
+		time.Sleep(max(time.Millisecond, time.Until(wakeAt)))
 	}
 }
 func engine() {

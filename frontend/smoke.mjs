@@ -163,6 +163,19 @@ try {
   await p.waitForSelector("text=Enregistré");
   await p.waitForSelector("text=Casque de démonstration", { timeout: 8500 });
   await click("Réglages");
+  // selectOption dispatches input and change together, hiding Vue render races.
+  const fps = p.locator('select:has(option[value="60"])').last();
+  await fps.press("End");
+  await p.waitForSelector("text=Enregistré");
+  await p.reload();
+  await click("Réglages");
+  if ((await fps.inputValue()) !== "60") throw Error("native select reverted");
+  await fps.press("Home");
+  await p.waitForSelector("text=Enregistré");
+  const saved = await p.request.post("http://127.0.0.1:17841/api/state", {
+    headers: { "X-Prism": "1" },
+  });
+  if ((await saved.json()).Config.FPS !== 5) throw Error("FPS not persisted");
   if (await p.getByText("Tester le bleu fixe").count())
     throw Error("legacy tools");
   await click("Connexion et mises à jour");
@@ -274,6 +287,84 @@ try {
     .selectOption("mouse");
   await hid.getByText(/détection directe ·/).waitFor();
   await hid.close();
+  // Mock the update endpoints only. No binary is downloaded or launched.
+  for (const language of ["fr", "en"]) {
+    const view = await b.newPage();
+    view.setDefaultTimeout(5000);
+    view.on("pageerror", (e) => errors.push(e.message));
+    const french = language === "fr";
+    let installs = 0;
+    await view.route("**/api/state", async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.Demo = false;
+      data.Config.Language = language;
+      data.ReleaseVersion = "1.5.0";
+      data.ReleaseStatus = "PrismRGB v1.5.0 disponible.";
+      await route.fulfill({ response, json: data });
+    });
+    await view.route("**/api/release-notes", async (route) => {
+      await route.fulfill({
+        json: {
+          Version: "1.5.0",
+          ReviewID: "test",
+          Partial: !french,
+          Notes: [
+            {
+              Version: "1.5.0",
+              Body: "### English\n- Keyboard wake\n### Français\n- Réveil du clavier",
+            },
+            { Version: "1.4.0", Body: "- <img src=x>" },
+            { Version: "1.3.9", Body: "" },
+          ],
+        },
+      });
+    });
+    await view.route("**/api/install-release", async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.Version !== "1.5.0" || body.ReviewID !== "test")
+        errors.push("wrong release");
+      installs++;
+      await route.fulfill({ status: 202, body: "" });
+    });
+    await view.goto("http://127.0.0.1:17841");
+    const install = view.getByRole("button", {
+      name: french ? "Installer la mise à jour" : "Install update",
+      exact: true,
+    });
+    await install.click();
+    const modal = view.getByRole("dialog");
+    await modal
+      .getByText(french ? "Réveil du clavier" : "Keyboard wake", {
+        exact: true,
+      })
+      .waitFor();
+    if (
+      (await modal.locator("article").count()) !== 3 ||
+      (await modal.locator("img").count()) ||
+      installs
+    )
+      throw Error("release preview");
+    if (!french) await modal.getByText(/Incomplete history/).waitFor();
+    if (process.env.SCREENSHOTS && french)
+      await view.screenshot({ path: "/tmp/preview135.png" });
+    await view.keyboard.press("Escape");
+    await modal.waitFor({ state: "hidden" });
+    if (installs) throw Error("installed on cancel");
+    await view
+      .getByText(french ? "Réglages" : "Settings", { exact: true })
+      .first()
+      .click();
+    await install.click();
+    await modal
+      .getByRole("button", {
+        name: french ? "Confirmer l’installation" : "Confirm installation",
+      })
+      .click();
+    await modal.waitFor({ state: "hidden" });
+    if (installs !== 1) throw Error("installation count");
+    await view.close();
+  }
   const oldInstance = await p.evaluate(
     async () =>
       (

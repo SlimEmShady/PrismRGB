@@ -3,7 +3,6 @@ package agent
 import (
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"prism/frontend"
 
@@ -32,8 +31,8 @@ type Mapping struct {
 	NoEco                                               bool
 	KeyLayout                                           int
 	Keys                                                [32]string
-	Rate                                                int
 	MouseAnimate                                        bool
+	MouseOrder                                          [8]int
 	Raw                                                 bool
 	Height, Floor                                       int
 	Shape                                               string
@@ -91,7 +90,9 @@ type Zone struct {
 	Min, Max, Count int
 }
 type State struct {
-	ReleaseStatus                 string
+	ReleaseStatus, ReleaseVersion string
+	ReleaseBusy                   bool
+	offer                         *releaseOffer
 	MouseStatus, MouseSearch      string
 	MouseSearching                bool
 	Integration                   Integration
@@ -192,7 +193,10 @@ func (c Config) valid() bool {
 		}
 	}
 	for _, m := range c.Maps {
-		if m.Rate < 0 || m.Rate > 60 || m.Height < 0 || m.Height > 100 || m.Floor < 0 || m.Floor > 100 || m.Width < 0 || m.Width > 100 || m.Light < 0 || m.Light > 100 || m.Level < 0 || m.Level > 100 || m.Off < 0 || m.Dim < 0 || m.Fade < 0 {
+		if m.MouseOrder != [8]int{} && !validMouseOrder(m.MouseOrder) {
+			return false
+		}
+		if m.Height < 0 || m.Height > 100 || m.Floor < 0 || m.Floor > 100 || m.Width < 0 || m.Width > 100 || m.Light < 0 || m.Light > 100 || m.Level < 0 || m.Level > 100 || m.Off < 0 || m.Dim < 0 || m.Fade < 0 {
 			return false
 		}
 	}
@@ -342,14 +346,14 @@ func Run() {
 		}
 		files.ServeHTTP(w, r)
 	})}
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(l) }()
-	if !silent && waitForUIReady() {
-		go browser()
+	if !silent {
+		go func() {
+			if waitForUIReady() {
+				browser()
+			}
+		}()
 	}
-	if err := <-served; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return
-	}
+	serveLocal(&server, l, addr)
 }
 
 var lastMouseDiscovery time.Time
@@ -365,6 +369,10 @@ func activity(key, name string) {
 			lastMouseDiscovery = nowTime
 			searchMouseNow = true
 		}
+	}
+	// Re-arm only on a new keyboard wake, never during continuous typing.
+	if key == "Clavier" && !s.Scanning && now-s.Inputs[key].At >= 60000 {
+		triedRecovery = false
 	}
 	s.Inputs[key] = Input{name, now}
 	mu.Unlock()

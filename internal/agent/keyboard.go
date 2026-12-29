@@ -149,7 +149,8 @@ func due(now time.Time, next *time.Time, rate int) bool {
 		return false
 	}
 	interval := time.Second / time.Duration(rate)
-	if next.IsZero() || now.Sub(*next) >= interval {
+	// If the deadline is very late, rebase instead of sending two reports back-to-back.
+	if next.IsZero() || now.Sub(*next) >= interval/2 {
 		*next = now.Add(interval)
 	} else {
 		*next = next.Add(interval)

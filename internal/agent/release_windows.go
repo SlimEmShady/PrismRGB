@@ -7,7 +7,22 @@ import (
 	"time"
 )
 
-func askRelease(msg string) bool { return prompt(msg, true) }
+// A background launch can offer to open the UI, never to skip the review.
+func notifyRelease(v, language string) {
+	uiLock.Lock()
+	visible := uiChild != nil || uiStopping
+	uiLock.Unlock()
+	if visible {
+		return
+	}
+	msg := "PrismRGB " + v + " is available. Open PrismRGB to review the update?"
+	if language == "fr" {
+		msg = "PrismRGB " + v + " est disponible. Ouvrir PrismRGB pour consulter la mise à jour ?"
+	}
+	if prompt(msg, true) {
+		browser()
+	}
+}
 func launchRelease(path string) error {
 	cmd := exec.Command(path, "/S")
 	cmd.Dir = filepath.Dir(path)
@@ -19,7 +34,7 @@ func startReleaseCheck() {
 		skip := s.Config.NoUpdates
 		mu.Unlock()
 		if !skip {
-			checkRelease()
+			checkRelease(true)
 		}
 	})
 }

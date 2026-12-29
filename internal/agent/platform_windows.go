@@ -2,9 +2,11 @@ package agent
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -107,7 +109,13 @@ func wnd(hwnd, msg, w, l uintptr) uintptr {
 	}
 	switch msg {
 	case 0x113:
-		refreshLevels(false)
+		// Reconcile missed session messages and retry shell registration.
+		changed := checkSession()
+		repair := changed || time.Since(lastTrayCheck) >= 30*time.Second
+		if repair {
+			lastTrayCheck = time.Now()
+		}
+		refreshLevels(repair)
 		return 0
 	case 0xff:
 		input(l)
@@ -116,11 +124,9 @@ func wnd(hwnd, msg, w, l uintptr) uintptr {
 		scheduleRefresh()
 	case 0x2b1:
 		if w == 7 || w == 8 {
-			mu.Lock()
-			s.Locked = w == 7
-			mu.Unlock()
+			setLocked(w == 7)
 			if w == 8 {
-				scheduleRefresh()
+				lastTrayCheck = time.Time{}
 			}
 		}
 	case 0x219:
@@ -129,6 +135,7 @@ func wnd(hwnd, msg, w, l uintptr) uintptr {
 		}
 	case 0x218:
 		if w == 18 || w == 7 {
+			lastTrayCheck = time.Time{}
 			scheduleResume()
 		}
 	case 0x312:
@@ -171,13 +178,21 @@ func wnd(hwnd, msg, w, l uintptr) uintptr {
 	return v
 }
 func platform() {
+	// Keep the last fatal runtime trace locally, even for the windowless build.
+	if f, err := os.OpenFile("crash.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
+		if st, err := f.Stat(); err == nil && st.Size() > 1<<20 {
+			_ = f.Truncate(0)
+		}
+		_ = debug.SetCrashOutput(f, debug.CrashOptions{})
+		f.Close()
+	}
 	go func() {
 		runtime.LockOSThread()
 		inst, _, _ := kernel.NewProc("GetModuleHandleW").Call(0)
 		name := wide("PrismRGB")
 		wc := windowClass{Proc: syscall.NewCallback(wnd), Instance: inst, Name: ptr(name)}
 		u("RegisterClassW").Call(ptr(&wc))
-		h, _, _ := u("CreateWindowExW").Call(0, ptr(name), ptr(name), 0, 0, 0, 0, 0, 0, 0, inst, 0)
+		h, _, _ := u("CreateWindowExW").Call(0, ptr(name), 0, 0, 0, 0, 0, 0, 0, 0, inst, 0)
 		if h == 0 {
 			notice("Fenêtre Windows indisponible")
 			return
@@ -191,7 +206,8 @@ func platform() {
 		if ok, _, _ := u("RegisterRawInputDevices").Call(ptr(&list), 2, unsafe.Sizeof(list[0])); ok == 0 {
 			notice("Raw Input indisponible")
 		}
-		syscall.NewLazyDLL("wtsapi32.dll").NewProc("WTSRegisterSessionNotification").Call(h, 0)
+		wts.NewProc("WTSRegisterSessionNotification").Call(h, 0)
+		checkSession()
 		u("RegisterHotKey").Call(h, 1, 0x4003, 0x4c)
 		ico, _, _ := u("LoadIconW").Call(inst, 1)
 		if ico == 0 {

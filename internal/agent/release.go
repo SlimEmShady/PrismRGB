@@ -10,11 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sync/atomic"
+	"sort"
 	"time"
 )
 
-const releasesAPI = "https://api.github.com/repos/SlimEmShady/PrismRGB/releases/"
+const releasesAPI = "https://api.github.com/repos/SlimEmShady/PrismRGB/releases"
 const maxSetup = 64 << 20
 
 var releaseTag = regexp.MustCompile(`^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$`)
@@ -27,6 +27,7 @@ type releaseAsset struct {
 }
 type releaseInfo struct {
 	Tag               string `json:"tag_name"`
+	Body              string `json:"body"`
 	Draft, Prerelease bool
 	Assets            []releaseAsset
 }
@@ -98,49 +99,163 @@ func stageInstaller(dir string, a releaseAsset, body io.Reader) (string, error) 
 	return path, nil
 }
 
-var checkingRelease atomic.Bool
-
-func releaseStatus(msg string) { mu.Lock(); s.ReleaseStatus = msg; mu.Unlock() }
-func checkRelease() {
-	if !checkingRelease.CompareAndSwap(false, true) {
-		return
-	}
-	defer checkingRelease.Store(false)
-	releaseStatus("Recherche sur GitHub…")
-	if err := runRelease(); err != nil {
-		releaseStatus(err.Error())
-	}
+// The local API accepts only a reference to the reviewed offer, never a URL,
+// asset ID or executable path supplied by the UI. Protected by mu.
+type releaseOffer struct {
+	latest   releaseInfo
+	asset    releaseAsset
+	reviewed bool
 }
-func runRelease() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-	defer cancel()
+type releaseNote struct{ Version, Body string }
+type releasePreview struct {
+	Version, ReviewID string
+	Notes             []releaseNote
+	Partial           bool
+}
 
-	res, err := releaseRequest(ctx, "latest", "application/vnd.github+json")
+func readGitHub(ctx context.Context, route string, dst any) error {
+	res, err := releaseRequest(ctx, route, "application/vnd.github+json")
 	if err != nil {
 		return err
 	}
-	var r releaseInfo
-	err = json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&r)
-	res.Body.Close()
-	if err != nil {
+	defer res.Body.Close()
+	if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(dst) != nil {
 		return fmt.Errorf("réponse GitHub invalide")
 	}
-	asset, err := r.selectSetup(version)
-	if err != nil {
-		return err
+	return nil
+}
+
+// GitHub orders by publication date. A backport can be published after a
+// newer version, so filter and sort numerically across all pages.
+func previewNotes(current string, offer *releaseOffer, page func(int) ([]releaseInfo, error)) releasePreview {
+	target := offer.latest.Tag[1:]
+	result := releasePreview{Version: target, ReviewID: offer.asset.Digest, Notes: []releaseNote{{target, offer.latest.Body}}}
+	seen := map[string]bool{target: true}
+	for i := 1; ; i++ {
+		if i > 10 {
+			result.Partial = true
+			break
+		}
+		list, err := page(i)
+		if err != nil {
+			result.Partial = true
+			break
+		}
+		for _, r := range list {
+			if r.Draft || r.Prerelease || !releaseTag.MatchString(r.Tag) {
+				continue
+			}
+			v := r.Tag[1:]
+			if seen[v] || !newer(v, current) || newer(v, target) {
+				continue
+			}
+			seen[v] = true
+			result.Notes = append(result.Notes, releaseNote{v, r.Body})
+		}
+		if len(list) < 50 {
+			break
+		}
 	}
-	if asset.ID == 0 {
-		releaseStatus("PrismRGB est à jour.")
-		return nil
+	sort.Slice(result.Notes, func(i, j int) bool { return newer(result.Notes[i].Version, result.Notes[j].Version) })
+	return result
+}
+
+func showReleaseNotes(w http.ResponseWriter, req *http.Request, body []byte) {
+	var q struct{ Version string }
+	mu.Lock()
+	offer := s.offer
+	ok := !s.Demo && !s.ReleaseBusy && offer != nil && json.Unmarshal(body, &q) == nil && q.Version == s.ReleaseVersion
+	mu.Unlock()
+	if !ok {
+		http.Error(w, "Mise à jour indisponible.", 409)
+		return
 	}
-	releaseStatus("PrismRGB " + r.Tag + " disponible.")
-	if !askRelease("PrismRGB " + r.Tag + " est disponible sur GitHub.\n\nTélécharger et installer maintenant ? L’éclairage sera interrompu pendant la mise à jour. Attends la fin de l’enregistrement avant de continuer.") {
-		return nil
+	ctx, cancel := context.WithTimeout(req.Context(), 12*time.Second)
+	defer cancel()
+	preview := previewNotes(version, offer, func(i int) ([]releaseInfo, error) {
+		var rows []releaseInfo
+		err := readGitHub(ctx, fmt.Sprintf("?per_page=50&page=%d", i), &rows)
+		return rows, err
+	})
+	mu.Lock()
+	ok = s.offer == offer && !s.ReleaseBusy
+	if ok {
+		offer.reviewed = true
 	}
-	releaseStatus("Téléchargement de " + r.Tag + "…")
+	mu.Unlock()
+	if !ok {
+		http.Error(w, "Mise à jour modifiée.", 409)
+		return
+	}
+	json.NewEncoder(w).Encode(preview)
+}
+
+func checkRelease(startup bool) {
+	mu.Lock()
+	if s.Demo || s.ReleaseBusy {
+		mu.Unlock()
+		return
+	}
+	s.ReleaseBusy = true
+	s.ReleaseStatus = "Recherche sur GitHub…"
+	s.offer = nil
+	s.ReleaseVersion = ""
+	mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	var latest releaseInfo
+	var asset releaseAsset
+	err := readGitHub(ctx, "/latest", &latest)
+	if err == nil {
+		asset, err = latest.selectSetup(version)
+	}
+	mu.Lock()
+	s.ReleaseBusy = false
+	switch {
+	case err != nil:
+		s.ReleaseStatus = err.Error()
+	case asset.ID == 0:
+		s.ReleaseStatus = "PrismRGB est à jour."
+	default:
+		s.offer = &releaseOffer{latest: latest, asset: asset}
+		s.ReleaseVersion = latest.Tag[1:]
+		s.ReleaseStatus = "PrismRGB " + latest.Tag + " disponible."
+	}
+	v, lang := s.ReleaseVersion, s.Config.Language
+	mu.Unlock()
+	if startup && v != "" {
+		notifyRelease(v, lang)
+	}
+}
+
+// Caller holds mu. Reserve the exact offer before starting the download.
+func confirmRelease(target, reviewID string) bool {
+	if s.Demo || s.ReleaseBusy || s.offer == nil || !s.offer.reviewed || s.ReleaseVersion != target || s.offer.asset.Digest != reviewID {
+		return false
+	}
+	asset := s.offer.asset
+	s.ReleaseBusy = true
+	s.ReleaseStatus = "Téléchargement de v" + target + "…"
+	go func() {
+		err := installRelease(asset)
+		mu.Lock()
+		defer mu.Unlock()
+		s.ReleaseBusy = false
+		if err != nil {
+			s.ReleaseStatus = err.Error()
+			return
+		}
+		s.ReleaseStatus = "Installation lancée."
+		s.ReleaseVersion = ""
+		s.offer = nil
+	}()
+	return true
+}
+
+func installRelease(asset releaseAsset) error {
 	ctx2, stop := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer stop()
-	resp, err := releaseRequest(ctx2, fmt.Sprintf("assets/%d", asset.ID), "application/octet-stream")
+	resp, err := releaseRequest(ctx2, fmt.Sprintf("/assets/%d", asset.ID), "application/octet-stream")
 	if err != nil {
 		return err
 	}
@@ -157,6 +272,5 @@ func runRelease() error {
 		os.RemoveAll(dir)
 		return err
 	}
-	releaseStatus("Installation lancée.")
 	return nil
 }

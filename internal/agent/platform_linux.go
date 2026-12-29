@@ -9,7 +9,7 @@ func foreground() string { return "" }
 func platform() {
 	s.Demo = true
 	s.Status = "Simulation locale"
-	s.Devices = []Device{{ID: "mic", Name: "HyperX QuadCast S", Kind: 8, Count: 2, Direct: true}, {ID: "mouse", Name: "G502 X PLUS", Kind: 6, G502: true, Count: 8, Direct: true}, {ID: "kbd", Name: "G915 X LS", Kind: 5, Count: 121, Direct: true, Zones: []Zone{{"Keyboard", 106, 106, 106}, {"Extras", 15, 15, 15}}}, {ID: "tower", Name: "Z890 AORUS ELITE WIFI7", Kind: 0, Count: 255, Direct: true, Zones: []Zone{{"ARGB_V2_1", 0, 256, 240}, {"ARGB_V2_2", 0, 256, 0}, {"ARGB_V2_3", 0, 256, 0}, {"Chipset Accent", 1, 1, 1}, {"LED_C", 1, 1, 1}, {"I/O Cover", 13, 13, 13}}}}
+	s.Devices = []Device{{ID: "mic", Name: "HyperX QuadCast S", Kind: 8, Count: 2, Direct: true}, {ID: "mouse", Name: "G502 X PLUS", Kind: 6, G502: true, Count: 8, Direct: true, Zones: []Zone{{"LIGHTSYNC", 8, 8, 8}}}, {ID: "kbd", Name: "G915 X LS", Kind: 5, Count: 121, Direct: true, Zones: []Zone{{"Keyboard", 106, 106, 106}, {"Extras", 15, 15, 15}}}, {ID: "tower", Name: "Z890 AORUS ELITE WIFI7", Kind: 0, Count: 255, Direct: true, Zones: []Zone{{"ARGB_V2_1", 0, 256, 240}, {"ARGB_V2_2", 0, 256, 0}, {"ARGB_V2_3", 0, 256, 0}, {"Chipset Accent", 1, 1, 1}, {"LED_C", 1, 1, 1}, {"I/O Cover", 13, 13, 13}}}}
 	for i, d := range s.Devices {
 		s.Devices[i].Split = splitBoard(d)
 		s.Devices[i].NativeFixed = s.Devices[i].Split

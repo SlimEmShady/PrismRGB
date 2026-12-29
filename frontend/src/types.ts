@@ -13,9 +13,9 @@ export type Mapping = {
   Eco: boolean;
   Meter: string;
   NoEco: boolean;
-  Rate: number;
   Raw: boolean;
   MouseAnimate?: boolean;
+  MouseOrder: number[];
   Keys: string[];
   KeyLayout: number;
   Enabled: boolean;
@@ -84,6 +84,8 @@ export type Config = {
 };
 export type State = {
   ReleaseStatus: string;
+  ReleaseBusy: boolean;
+  ReleaseVersion: string;
   Integration: {
     Service: boolean;
     Managed: boolean;
@@ -159,6 +161,8 @@ export type State = {
   Until: number;
   ProbeID: string;
   ProbeZone: number;
+  ProbeLED: number;
+  Locked: boolean;
   Demo: boolean;
   Ready: boolean;
   Online: boolean;

@@ -100,7 +100,37 @@ func fit(d Device, i int) Mapping {
 	m.Height = int(math.Round(float64(m.Width) * ratio(m.Shape) * 1.6))
 	return m
 }
+
+// MouseOrder lists HID++ addresses from physical left to right, before rotation.
+// The zero value keeps configurations written before LED calibration readable.
+func validMouseOrder(order [8]int) bool {
+	var seen [9]bool
+	for _, address := range order {
+		if address < 1 || address > 8 || seen[address] {
+			return false
+		}
+		seen[address] = true
+	}
+	return true
+}
+
+func mousePoint(m Mapping, i int) [2]float64 {
+	for slot, address := range m.MouseOrder {
+		if address == i+1 {
+			i = slot
+			break
+		}
+	}
+	// Same quadratic light strip as the top view in Board.vue.
+	t := (float64(i) + .5) / 8
+	u := 1 - t
+	return [2]float64{(.22*u*u + 1.14*u*t + .87*t*t) - .5, (.66*u*u + 1.92*u*t + .67*t*t) - .5}
+}
+
 func project(d Device, m Mapping, i int, pt [2]float64) [2]float64 {
+	if d.G502 && d.Count == 8 {
+		return mousePoint(m, i)
+	}
 	k := m.Shape
 	if k == "" {
 		k = d.Shape

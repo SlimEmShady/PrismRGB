@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLocalize } from "./localize";
+import ReleaseUpdate from "./ReleaseUpdate.vue";
 import LanguageFlags from "./LanguageFlags.vue";
 import { presets } from "./presets";
 import OpenRGBSettings from "./OpenRGBSettings.vue";
@@ -41,6 +42,7 @@ import {
   parseLayout,
   type Slot,
 } from "./sharing";
+const update = ref<InstanceType<typeof ReleaseUpdate>>();
 const slots = ref<Slot[]>([]),
   step = ref(0),
   guide = ref(false);
@@ -210,6 +212,7 @@ async function api(action: string, body?: unknown) {
   const r = await fetch("/api/" + action, {
     method: "POST",
     headers: { "X-Prism": "1" },
+    signal: action === "state" ? AbortSignal.timeout?.(6000) : undefined,
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
   if (!r.ok) throw Error((await r.text()) || "Action indisponible");
@@ -245,6 +248,11 @@ async function poll() {
   setTimeout(poll, 1200);
 }
 let saveRevision = 0;
+// Native selects emit input before Vue commits v-model on change.
+// Rendering a dirty flag between those events restores the previous option.
+function onInput(event: Event) {
+  if (!(event.target instanceof HTMLSelectElement)) edit();
+}
 function edit() {
   if (!cfg.value) return;
   dirty.value = true;
@@ -464,7 +472,7 @@ poll();
   <div v-if="stopped" class="empty">
     Agent arrêté. Tu peux fermer cet onglet.
   </div>
-  <div v-else-if="st && cfg" v-localize="language" @input="edit" @change="edit">
+  <div v-else-if="st && cfg" v-localize="language" @input="onInput" @change="edit">
     <header>
       <div class="wrap row">
         <strong class="brand"
@@ -543,6 +551,8 @@ poll();
           <small v-if="dirty">Enregistrement automatique…</small>
         </div>
       </div>
+      <ReleaseUpdate ref="update" :st="st" :dirty="dirty" :api="api"
+        :settings="tab === 3" :language="language" />
       <div class="banner row" v-if="st.Config.Startup && !st.StartOK">
         <span>{{ st.StartInfo }}</span><button @click="tab = 3">
           Vérifier le démarrage
@@ -610,8 +620,7 @@ poll();
           <h2>Adapte les formes et l’autonomie</h2>
           <p>
             Choisis la silhouette la plus proche. Sur batterie, le mode Éco
-            réduit la luminosité et la cadence. Tu pourras régler les délais
-            dans Énergie.
+            réduit la luminosité. Tu pourras régler les délais dans Énergie.
           </p>
           <div
             class="row setupItem"
@@ -756,8 +765,8 @@ poll();
             >
               <strong>G915 absent de la liste OpenRGB</strong>
               <p>
-                Réveille le clavier, puis relance la détection. Les effets
-                peuvent s’interrompre quelques secondes.
+                Appuie sur une touche du G915 pour lancer la détection automatique.
+                Les effets peuvent s’interrompre quelques secondes.
               </p>
               <button :disabled="st.Scanning || dirty" @click="rescan">
                 Redétecter les périphériques
@@ -1053,7 +1062,17 @@ poll();
             <MouseLighting
               v-if="device.G502 && device.Direct"
               :mapping="m"
+              :key="device.ID"
               :status="st.MouseStatus"
+              :busy="dirty || !c.On || st.Locked"
+              :active="
+                st.ProbeID === device.ID && st.Until > st.Now ? st.ProbeLED : 0
+              "
+              @identify="
+                (address) =>
+                  address ? test(0, address) : command('test', { ID: '' })
+              "
+              @edit="edit"
             />
             <p v-if="device.Global">
               Une couleur est prélevée au centre de la forme au début du cycle.
@@ -1072,28 +1091,12 @@ poll();
                 "
               >
                 <label
-                  >Cadence clavier<select v-model="m.Rate">
-                    <option :value="0">Auto · 20 FPS max.</option>
-                    <option
-                      v-for="r in [10, 12, 15, 20, 24, 30, 40, 60]"
-                      :value="r"
-                    >
-                      {{ r }} FPS
-                    </option>
-                  </select></label
-                >
-                <label
                   >Lissage de la vague<input
                     type="checkbox"
                     v-model="m.Raw"
                     :true-value="false"
                     :false-value="true"
                 /></label>
-                <p>
-                  Plafond effectif de
-                  {{ Math.min(c.FPS, m.Rate || 20, m.NoEco ? 60 : 15) }} FPS. En
-                  cas de saccades, essaie 12 FPS.
-                </p>
               </template>
               <label
                 >Forme<select
@@ -1225,8 +1228,13 @@ poll();
                 <p v-if="ecoOn(device, m)">
                   Les LED utilisent 55 % de la luminosité choisie, ou 25 % quand
                   la batterie est à 20 % ou moins hors charge. Maximum
-                  {{ device.Kind === 6 ? 10 : 15 }} FPS. Sans délai d’extinction
-                  défini, les LED s’éteignent après 60 s.
+                  {{
+                    device.Kind === 5 && !device.Name.toUpperCase().includes('G915')
+                      ? c.FPS
+                      : Math.min(c.FPS, device.Kind === 6 ? 10 : 15)
+                  }}
+                  FPS. Sans délai d’extinction défini, les LED s’éteignent après
+                  60 s.
                 </p>
               </template>
               <p>Source d’activité</p>
@@ -1490,15 +1498,16 @@ poll();
             @change="c.NoUpdates = !($event.target as HTMLInputElement).checked"
           />
         </label>
-        <p role="status">
-          {{
-            st.ReleaseStatus ||
-            "Les releases GitHub sont indisponibles pour le moment."
-          }}
-        </p>
-        <button :disabled="dirty || st.Demo" @click="command('check-release')">
-          Vérifier maintenant
-        </button>
+        <p v-if="st.ReleaseStatus" role="status">{{ st.ReleaseStatus }}</p>
+        <div class="actions" style="flex-wrap: wrap">
+          <button v-if="st.ReleaseVersion" class="primary"
+            :disabled="dirty || st.ReleaseBusy || st.Demo" @click="update?.open()">
+            <Download /> Installer la mise à jour
+          </button>
+          <button :disabled="dirty || st.Demo || st.ReleaseBusy" @click="command('check-release')">
+            Vérifier maintenant
+          </button>
+        </div>
         <div class="actions" style="flex-wrap: wrap">
           <button @click="systemAction('restart')">
             <RefreshCw /> Redémarrer l’agent

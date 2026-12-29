@@ -13,4 +13,4 @@ go mod verify || exit /b 1
 go build -buildvcs=false -trimpath -ldflags="-s -w -H windowsgui" -o out\PrismRGB.exe . || exit /b 1
 go build -buildvcs=false -trimpath -ldflags="-s -w -H windowsgui" -o out\PrismRGB-UI.exe ./cmd/desktop || exit /b 1
 makensis -V2 -INPUTCHARSET UTF8 installer\setup.nsi || exit /b 1
-certutil.exe -hashfile out\PrismRGB-Setup-1.3.0-x64.exe SHA256
+certutil.exe -hashfile out\PrismRGB-Setup-1.4.0-x64.exe SHA256

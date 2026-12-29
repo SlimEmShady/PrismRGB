@@ -2,8 +2,11 @@ package agent
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -54,5 +57,99 @@ func TestReleaseRedirect(t *testing.T) {
 		if req.Header.Get("Authorization") != "" || (err == nil) != strings.HasPrefix(url, "https://release-assets.") {
 			t.Fatal(url)
 		}
+	}
+}
+
+func TestReleaseRange(t *testing.T) {
+	offer := &releaseOffer{latest: releaseInfo{Tag: "v1.10.1", Body: "current target"}, asset: exampleAsset()}
+	history := previewNotes("1.3.4", offer, func(i int) ([]releaseInfo, error) {
+		switch i {
+		case 1:
+			rows := make([]releaseInfo, 50)
+			copy(rows, []releaseInfo{{Tag: "v1.3.4"}, {Tag: "v1.3.3"}, {Tag: "v1.10.1"}, {Tag: "v1.10.2"}, {Tag: "wrong"}, {Tag: "v1.4.0", Draft: true}, {Tag: "v1.9.9", Prerelease: true}, {Tag: "v1.3.5", Body: "first"}})
+			return rows, nil
+		case 2:
+			return []releaseInfo{{Tag: "v1.10.0"}, {Tag: "v1.3.5"}, {Tag: "v1.9.0"}}, nil
+		}
+		t.Fatal(i)
+		return nil, nil
+	})
+	if history.Partial || len(history.Notes) != 4 || history.Notes[0].Body != "current target" || history.Notes[3].Body != "first" {
+		t.Fatal(history)
+	}
+	for i, v := range []string{"1.10.1", "1.10.0", "1.9.0", "1.3.5"} {
+		if history.Notes[i].Version != v {
+			t.Fatal(i, history.Notes)
+		}
+	}
+	partial := previewNotes("1.3.4", offer, func(int) ([]releaseInfo, error) { return nil, fmt.Errorf("offline") })
+	if !partial.Partial || len(partial.Notes) != 1 || partial.Notes[0].Body != "current target" {
+		t.Fatal(partial)
+	}
+}
+
+func TestUpdateRequiresReviewedVersion(t *testing.T) {
+	old := s
+	defer func() { s = old }()
+	a := exampleAsset()
+	s = State{ReleaseVersion: "1.1.0", offer: &releaseOffer{asset: a}}
+	if confirmRelease("1.1.0", a.Digest) {
+		t.Fatal("skipped preview")
+	}
+	s.offer.reviewed = true
+	if confirmRelease("1.1.1", a.Digest) || confirmRelease("1.1.0", "other") {
+		t.Fatal("stale review")
+	}
+	s.ReleaseBusy = true
+	if confirmRelease("1.1.0", a.Digest) {
+		t.Fatal("duplicate install")
+	}
+}
+
+type mockReleases func(*http.Request) (*http.Response, error)
+
+func (f mockReleases) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestCheckAndReviewDoNotDownload(t *testing.T) {
+	old, transport := s, http.DefaultTransport
+	defer func() { s, http.DefaultTransport = old, transport }()
+	s = State{}
+	asset := exampleAsset()
+	asset.Name = "PrismRGB-Setup-2.0.0-x64.exe"
+	target := releaseInfo{Tag: "v2.0.0", Body: "Target", Assets: []releaseAsset{asset}}
+	calls := 0
+	http.DefaultTransport = mockReleases(func(r *http.Request) (*http.Response, error) {
+		calls++
+		var data any
+		switch r.URL.String() {
+		case releasesAPI + "/latest":
+			data = target
+		case releasesAPI + "?per_page=50&page=1":
+			data = []releaseInfo{target, {Tag: "v1.9.0", Body: "Earlier"}, {Tag: "v" + version}}
+		default:
+			t.Fatalf("unexpected request %s", r.URL)
+		}
+		blob, _ := json.Marshal(data)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(blob)))}, nil
+	})
+	checkRelease(false)
+	if s.ReleaseVersion != "2.0.0" || s.ReleaseBusy || calls != 1 {
+		t.Fatal(s.ReleaseStatus, calls)
+	}
+	post := func(path, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		api(w, httptest.NewRequest("POST", "/api/"+path, strings.NewReader(body)))
+		return w
+	}
+	if post("release-notes", `{"Version":"1.9.0"}`).Code != 409 {
+		t.Fatal("stale offer")
+	}
+	response := post("release-notes", `{"Version":"2.0.0"}`)
+	var p releasePreview
+	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &p) != nil || p.Partial || len(p.Notes) != 2 || p.Notes[1].Body != "Earlier" || p.ReviewID != asset.Digest || calls != 2 || !s.offer.reviewed {
+		t.Fatal(response.Body.String(), calls)
+	}
+	if post("install-release", `{"Version":"2.0.0","ReviewID":"wrong"}`).Code != 409 || calls != 2 {
+		t.Fatal("unreviewed installer")
 	}
 }

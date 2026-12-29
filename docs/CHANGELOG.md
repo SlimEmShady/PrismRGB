@@ -1,3 +1,35 @@
+# PrismRGB 1.4.0
+
+Cette version publique regroupe les changements des versions de test 1.3.1 à 1.3.5.
+
+- Notes de version cumulées avant confirmation de la mise à jour.
+- Redétection du G915 au réveil et animation plus régulière.
+- Calibration des huit LED de la G502 X PLUS dans la disposition.
+- Correction des listes déroulantes et amélioration de la reprise après verrouillage ou veille.
+
+# PrismRGB 1.3.5
+
+- Détection du G915 au réveil après un démarrage sans activité clavier. Vérification préalable de la liste OpenRGB et limitation des recherches globales en présence d’une carte mère.
+- Fenêtre des notes de version cumulées avant installation, avec confirmation explicite, gestion des notes manquantes et affichage français ou anglais.
+
+# PrismRGB 1.3.4
+
+- Enregistrement des listes après la prise en compte du choix par Vue.
+- Cadence régulière adaptée au G915, avec un plafond de 20 FPS ou 15 FPS en mode Éco.
+- Vérification de l’état de verrouillage, restauration des icônes, reprise du serveur local et isolation des requêtes d’état bloquées.
+
+# PrismRGB 1.3.3
+
+- Les claviers suivent la fréquence globale, même en mode Éco. Suppression du sélecteur de cadence du G915.
+
+# PrismRGB 1.3.2
+
+- La G502 X PLUS suit toujours le plan en conservant la calibration de ses huit LED.
+
+# PrismRGB 1.3.1
+
+- G502 X PLUS · propagation au choix, identification et calibration individuelle des huit LED.
+
 # PrismRGB 1.3.0
 
 - Accès direct aux langues dans la barre du haut et dix nouvelles ambiances.

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -81,23 +82,40 @@ func missingInput() string {
 	}
 	return ""
 }
-func recoverMissing(now time.Time) bool {
-	if triedRecovery || s.Demo || s.Locked || s.Scanning || s.Reading || !s.Online || now.Before(nextScan) || now.Before(stableAfter) || now.Sub(start) < 20*time.Second {
+
+// A mouse receiver may also expose a keyboard HID interface. For a global
+// rescan with an ARGB controller, require a recent Logitech keyboard report
+// or a keyboard source explicitly associated with the saved G915.
+func keyboardWake(now time.Time) bool {
+	age := now.UnixMilli() - s.Inputs["Clavier"].At
+	if s.Inputs["Clavier"].At <= 0 || age < 0 || age > 30000 || hasModel("Clavier") {
 		return false
 	}
-	// A global SDK rescan resets every controller, including active ARGB
-	// headers. Never do this automatically for a mouse or with a board present.
+	board := false
 	for _, d := range s.Devices {
-		if isBoard(d) {
-			return false
+		board = board || isBoard(d)
+	}
+	for _, m := range s.Config.Maps {
+		if !m.Enabled || m.KeyLayout == 0 {
+			continue
+		}
+		if !board {
+			return true
+		}
+		for id, in := range s.Inputs {
+			if len(id) != 12 || !strings.HasPrefix(in.Name, "Clavier • ") || now.UnixMilli()-in.At > 30000 {
+				continue
+			}
+			if id == m.Source || (!m.Strict || len(m.Source) != 12) && strings.Contains(strings.ToUpper(in.Name), "VID_046D") {
+				return true
+			}
 		}
 	}
-	missing := missingInput()
-	if missing != "Clavier" {
-		return false
-	}
-	at := s.Inputs["Clavier"].At
-	if at <= 0 || now.UnixMilli()-at > 15000 {
+	return false
+}
+
+func recoverMissing(now time.Time) bool {
+	if triedRecovery || s.Demo || s.Locked || s.Scanning || s.Reading || !s.Online || now.Before(nextScan) || now.Before(stableAfter) || now.Sub(start) < 20*time.Second || now.UnixMilli() < s.Until || !keyboardWake(now) {
 		return false
 	}
 	select {
@@ -106,9 +124,52 @@ func recoverMissing(now time.Time) bool {
 		s.AutoScan = true
 		s.Scanning = true
 		nextScan = now.Add(15 * time.Second)
-		s.ScanResult = missing + " · nouvelle recherche automatique…"
+		s.ScanResult = "Clavier · nouvelle recherche automatique…"
 		return true
 	default:
 		return false
 	}
+}
+
+// A controller can reappear while the SDK writer is processing another
+// event. Read the inventory before resorting to OpenRGB's global scan.
+func (c sdk) handleRescan() error {
+	mu.Lock()
+	auto := s.AutoScan
+	mu.Unlock()
+	if !auto {
+		return c.recoverDevices()
+	}
+	present, err := c.keyboardPresent()
+	mu.Lock()
+	cancel := err != nil || present || s.Locked || !keyboardWake(time.Now())
+	if cancel {
+		s.Scanning = false
+		s.ScanResult = "Relecture du matériel…"
+		if !present {
+			triedRecovery = false
+		}
+	}
+	mu.Unlock()
+	if cancel {
+		return err
+	}
+	return c.recoverDevices()
+}
+
+func (c sdk) keyboardPresent() (bool, error) {
+	n, err := c.count()
+	if err != nil {
+		return false, err
+	}
+	devices, err := c.inventory(n)
+	if err != nil {
+		return false, err
+	}
+	for _, d := range devices {
+		if is915(d) {
+			return true, nil
+		}
+	}
+	return false, nil
 }

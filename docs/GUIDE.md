@@ -11,7 +11,7 @@ PrismRGB attend la connexion au SDK OpenRGB. Si la G502 X PLUS ne figure pas dan
 
 PrismRGB lit le mode et le profil, sans réaffecter les touches ni écrire de profil. Il demande la restitution des LED à la désactivation ou à la fermeture normale. Un autre logiciel peut toujours changer le mode de la souris. Le pilote suspend le pilotage si le mode logiciel est détecté. Le pilote est prévu pour une seule G502 X PLUS avec huit LED et les fonctions HID++ correspondantes. Il ne revient jamais au pilotage RGB OpenRGB pour ce modèle reconnu.
 
-La souris reçoit au maximum dix images par seconde. Les trames identiques sont ignorées. La mesure de batterie peut momentanément interrompre les envois. Le clavier et la tour conservent leurs propres cadences.
+La souris reçoit au maximum dix images par seconde. Les trames identiques sont ignorées. La mesure de batterie peut momentanément interrompre les envois.
 
 ## Compatibilité
 
@@ -45,7 +45,10 @@ Si le G915 est absent, réveille-le et clique sur Redétecter les périphérique
 
 Les lectures de batterie attendent la connexion OpenRGB puis 5 secondes de stabilisation. La recherche attend que le relevé en cours se termine. Si le G915 manque encore, désactive Lire les batteries Logitech dans Énergie, applique, puis relance la détection. Le premier relevé automatique de chaque appareil détecté ne nécessite plus de frappe ni de mouvement. Si la batterie est inconnue, deux tentatives ciblées suivent après 15 puis 45 secondes, avec une vérification toutes les cinq secondes. Après ces essais, les échecs sont retentés après une minute en activité.
 
-En présence d’une carte mère dans OpenRGB, aucune recherche globale automatique ne sera lancée. Sinon, si la disposition du G915 est enregistrée et activée et que le clavier manque dans OpenRGB, PrismRGB tente une seule recherche automatique par absence si seule la détection du clavier manque, à partir de 20 secondes après le démarrage et après une frappe récente. La détection et la mesure de batterie se font à tour de rôle.
+Si le G915 précédemment configuré et activé manque au démarrage, appuie sur une touche. PrismRGB vérifie la liste OpenRGB et lance une détection si nécessaire, même si la souris est aussi absente. Avec une carte mère, PrismRGB attend une frappe provenant d’un clavier Logitech identifié par Windows ou de la source associée au G915. Le mouvement d’une souris ne suffit pas.
+
+La recherche attend au moins 20 secondes après le démarrage, la stabilisation USB, le déverrouillage et la fin d’un relevé de batterie. Si OpenRGB doit redétecter les appareils (SDK 5 ou plus récent), tous les effets peuvent se suspendre quelques secondes. Une frappe continue ne provoque pas de recherches en boucle. Après une tentative infructueuse, une nouvelle frappe après une minute de silence permet un nouvel essai. La détection manuelle reste disponible dans Réglages.
+
 
 ## Diagnostic des batteries
 
@@ -63,7 +66,7 @@ La lecture utilise les interfaces HID++ accessibles sous Windows, les noms G915 
 
 ## Économie d’énergie
 
-Le mode Éco est activé par défaut pour les modèles G915 et G502 X reconnus, même en USB. Il peut être désactivé séparément pour chaque appareil. Il applique 55 % de la luminosité déjà réglée, ou 25 % à 20 % de batterie ou moins hors charge. Il plafonne le clavier à 15 FPS et la souris à 10 FPS. Les autres appareils conservent leurs paramètres.
+Le mode Éco est activé par défaut pour les modèles G915 et G502 X reconnus, même en USB. Il peut être désactivé séparément pour chaque appareil. Il applique 55 % de la luminosité déjà réglée, ou 25 % à 20 % de batterie ou moins hors charge. Il plafonne la souris à 10 FPS et le G915 à 15 FPS. Les autres appareils conservent leurs paramètres.
 
 Sans source explicite, le clavier et la souris utilisent chacun leur propre type d’activité. Les délais personnalisés restent prioritaires. Si le délai d’extinction est nul, le mode Éco applique 60 secondes. Après extinction, les trames identiques ne sont plus renvoyées. La commande de noir n’impose pas la mise en veille radio du périphérique. Pour obtenir « Jamais de veille », désactive le mode Éco et choisis cette option.
 
@@ -75,7 +78,7 @@ Pause/Break reste dans la matrice Keyboard. Lecture/Pause et G8 restent distinct
 
 ## Réglages du G915 X LS
 
-Disposition → G915 X LS propose une limite de 20 FPS hors mode Éco et de 15 FPS en mode Éco et un lissage temporel de la vague. Le clavier suit la même phase que les autres appareils. Les trames manquées ne sont pas envoyées en rafale. La cadence globale reste un plafond. Essaie d’abord 20 puis 15 FPS sur le clavier uniquement. Compare également avec une couleur fixe claire et la veille désactivée. Si les flashs existent aussi en fixe, isole le problème en comparant USB et LIGHTSPEED et en vérifiant que G HUB ne contrôle pas simultanément l’éclairage.
+Le G915 utilise la fréquence maximale définie dans Réglages dans la limite de 20 FPS, ou 15 FPS en mode Éco. Les autres claviers suivent la fréquence globale. Le lissage de la vague reste disponible dans Disposition pour le G915. Compare également avec une couleur fixe claire et la veille désactivée. Si les flashs existent aussi en fixe, isole le problème en comparant USB et LIGHTSPEED et en vérifiant que G HUB ne contrôle pas simultanément l’éclairage.
 
 Dans le plan, G1 à G5 sont placées à gauche, G6 à G9 en haut, et le logo dans le coin supérieur gauche. La version lit la matrice principale et les noms et codes des LED OpenRGB. Les positions des touches supplémentaires restent des approximations. Quand les données manquent, l’ordre est estimé. La forme Clavier doit être sélectionnée. Si OpenRGB ne déclare pas les LED supplémentaires, PrismRGB ne peut pas les créer.
 
@@ -85,7 +88,7 @@ Dans Logo et touches G, clique sur une position, puis sur Identifier la LED. Pen
 
 Dans Énergie, sélectionne le clavier et la source Clavier. Tape du texte dans le Bloc-notes en gardant le compteur visible. Le compteur doit revenir à zéro à la frappe et continuer de monter quand tu bouges uniquement la souris. Si tu utilises un identifiant individuel, la version 0.3 accepte également les autres interfaces clavier par défaut. Coche « Limiter au seul identifiant choisi » si tu as plusieurs claviers. En mode Éco, le décompte commence au démarrage si aucune entrée n’a été détectée.
 
-Si le compteur revient à zéro mais que le violet semble presque éteint, essaie un plancher de 30 %. Il relève les couleurs sombres avant application de la luminosité et des délais. Pour distinguer la gestion d’énergie interne du clavier, désactive le mode Éco et teste ensuite une couleur fixe claire avec « Jamais de veille ». Compare enfin 30 et 60 FPS à vitesse identique. Un débit trop élevé peut saturer le contrôleur. Les FPS sont un plafond et non une mesure.
+Si le compteur revient à zéro mais que le violet semble presque éteint, essaie un plancher de 30 %. Il relève les couleurs sombres avant application de la luminosité et des délais. Pour distinguer la gestion d’énergie interne du clavier, désactive le mode Éco et teste ensuite une couleur fixe claire avec « Jamais de veille ». Compare enfin 10 et 20 FPS en choisissant 10 puis 24 FPS dans les réglages globaux, mode Éco désactivé. Un débit trop élevé peut saturer le contrôleur. Les FPS sont un plafond et non une mesure.
 
 ## Disposition et Z890
 
@@ -103,3 +106,18 @@ Le plan affiche le profil sélectionné. Les silhouettes sont des approximations
 Le bouton + duplique le profil actif. Une ambiance modifie le profil sélectionné. Personnalise la palette, l'angle, la saturation et la luminosité. Pour un arc-en-ciel, sélectionne Spectre. L'illustration et la bande colorée sont des aperçus stylisés. Le moteur projette le dégradé sur les LED selon le plan, avec matrice si disponible. La position, la largeur, la hauteur et la rotation sont communes au contrôleur.
 
 Pour changer de profil en jeu, duplique le profil, renseigne le nom exact du processus avec son extension .exe, puis resélectionne ton profil habituel avant d'appliquer. Le premier profil correspondant à la fenêtre au premier plan est prioritaire. L'import JSON ajoute un profil visuel sans association de jeu. Le fichier config.json dans le dossier conserve tous les profils et les associations.
+
+
+## Reprise après verrouillage
+
+PrismRGB vérifie aussi l’état de la session sur une minuterie. Si l’option d’extinction au verrouillage est activée, l’éclairage reste éteint jusqu’au déverrouillage. Les délais de veille de chaque périphérique continuent de s’appliquer.
+
+Si la fenêtre reste bloquée, ouvre http://127.0.0.1:17841/ dans ton navigateur pour distinguer un problème de fenêtre d’une indisponibilité de l’agent. En cas d’erreur fatale du moteur Go, une trace technique peut être enregistrée dans `%LOCALAPPDATA%\Programs\PrismRGB\crash.log`. Un fichier vide est normal en l’absence de trace. Ce fichier reste local et peut contenir des chemins privés.
+
+## Installer une mise à jour
+
+Dans Réglages, utilise **Vérifier maintenant** ou active la recherche au démarrage. Quand une version est disponible, choisis **Installer la mise à jour**. La fenêtre indique la version installée, la version proposée et les notes des versions stables publiées sur GitHub entre les deux, de la plus récente à la plus ancienne. Une version locale jamais publiée n’a pas de notes sur GitHub.
+
+**Annuler** ou Échap ferme la fenêtre sans téléchargement de l’installateur. **Confirmer l’installation** lance le téléchargement de la version examinée. L’agent vérifie sa taille et son empreinte avant de l’exécuter. L’éclairage peut s’interrompre pendant l’installation.
+
+Si GitHub ne renvoie pas tout l’historique, la fenêtre le signale et permet de réessayer. Les notes anciennes sans sections de langue distinctes restent dans leur format d’origine.

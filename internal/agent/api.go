@@ -21,42 +21,38 @@ func api(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	if r.URL.Path == "/api/release-notes" {
+		showReleaseNotes(w, r, body)
+		return
+	}
+	if r.URL.Path == "/api/state" {
+		payload, err := stateSnapshot()
+		if err != nil {
+			http.Error(w, "État indisponible", http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(payload)
+		return
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
 	case "/api/check-release":
 		if !s.Demo {
-			go checkRelease()
+			go checkRelease(false)
 		}
+	case "/api/install-release":
+		var q struct{ Version, ReviewID string }
+		if json.Unmarshal(body, &q) != nil || !confirmRelease(q.Version, q.ReviewID) {
+			http.Error(w, "Mise à jour indisponible.", 409)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
 	case "/api/rgb-apps":
 		s.RGBApps = rgbApps()
 	case "/api/startup-settings":
 		go startupSettings()
-	case "/api/state":
-		loginStatus()
-		s.Now = time.Now().UnixMilli()
-		s.Missing = ""
-		if s.Online {
-			s.Missing = missingInput()
-		}
-		s.KeyboardAt = s.Inputs["Clavier"].At
-		s.ReadBlock = scanBlock(time.Now())
-		s.MonitoringReady = s.ReadBlock == ""
-		s.Ages = map[string]int64{}
-		for _, d := range s.Devices {
-			m := s.Config.Maps[d.ID]
-			if eco(d, m) && m.Source == "" {
-				m.Source = activityKind(d)
-			}
-			at := lastInput(d, m)
-			if at > 0 {
-				s.Ages[d.ID] = (s.Now - at) / 1000
-			} else {
-				s.Ages[d.ID] = -1
-			}
-		}
-		json.NewEncoder(w).Encode(s)
 	case "/api/windows":
 		if !s.Config.WindowsPower || s.Locked || s.WindowsBusy || time.Since(lastWindows) < 15*time.Second {
 			http.Error(w, "Active la lecture Windows, applique et attends 15 s entre deux relevés.", 409)
@@ -157,6 +153,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		}
 		select {
 		case rescan <- struct{}{}:
+			s.AutoScan = false
 			s.Scanning = true
 			triedRecovery = true
 			nextScan = time.Now().Add(15 * time.Second)
@@ -193,4 +190,34 @@ func api(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// Copy mutable state under the lighting lock. A suspended WebView may stop
+// reading its socket, so release the lock before writing the response.
+func stateSnapshot() ([]byte, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	loginStatus()
+	s.Now = time.Now().UnixMilli()
+	s.Missing = ""
+	if s.Online {
+		s.Missing = missingInput()
+	}
+	s.KeyboardAt = s.Inputs["Clavier"].At
+	s.ReadBlock = scanBlock(time.Now())
+	s.MonitoringReady = s.ReadBlock == ""
+	s.Ages = map[string]int64{}
+	for _, d := range s.Devices {
+		m := s.Config.Maps[d.ID]
+		if eco(d, m) && m.Source == "" {
+			m.Source = activityKind(d)
+		}
+		at := lastInput(d, m)
+		if at > 0 {
+			s.Ages[d.ID] = (s.Now - at) / 1000
+		} else {
+			s.Ages[d.ID] = -1
+		}
+	}
+	return json.Marshal(s)
 }

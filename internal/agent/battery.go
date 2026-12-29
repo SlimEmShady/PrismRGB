@@ -25,21 +25,20 @@ func model(name string) string {
 }
 func eco(d Device, m Mapping) bool { return !m.NoEco && (model(d.Name) != "" || m.Eco) }
 func capRate(d Device, m Mapping, global int) int {
-	r := global
+	// Restore the G915 receiver budget without a separate user setting.
 	if is915(d) {
-		local := m.Rate
-		if local == 0 {
-			local = 20
+		if eco(d, m) {
+			return min(global, 15)
 		}
-		r = min(r, local)
+		return min(global, 20)
 	}
-	if eco(d, m) {
-		if d.Kind == 6 {
-			return min(r, 10)
-		}
-		return min(r, 15)
+	if d.Kind == 5 || !eco(d, m) {
+		return global
 	}
-	return r
+	if d.Kind == 6 {
+		return min(global, 10)
+	}
+	return min(global, 15)
 }
 func ecoLevel(d Device, m Mapping, now int64) float64 {
 	if !eco(d, m) {

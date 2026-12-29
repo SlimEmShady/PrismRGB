@@ -12,6 +12,7 @@ var levels [10]trayIcon
 var tips [10]string
 var taskbarCreated uintptr
 var trayMu sync.Mutex
+var lastTrayCheck time.Time
 
 func removeIcons() {
 	trayMu.Lock()
@@ -55,10 +56,13 @@ func refreshLevels(recreate bool) {
 		}
 	}
 	mu.Unlock()
-	trayMu.Lock()
+	// Shell calls can re-enter the window procedure while Explorer restarts.
+	if !trayMu.TryLock() {
+		return
+	}
 	defer trayMu.Unlock()
-	if recreate {
-		notify.Call(0, ptr(&icon))
+	if recreate && icon.Window != 0 {
+		publishIcon(&icon)
 	}
 
 	for i, kind := range kinds {
@@ -88,14 +92,9 @@ func refreshLevels(recreate bool) {
 		if ico == 0 {
 			continue
 		}
-		action := uintptr(1)
-		if item.Window == 0 || recreate {
-			action = 0
-		}
 		*item = trayIcon{Size: 976, Window: icon.Window, ID: uint32(i + 2), Flags: 7, Message: 0x805, Icon: ico}
 		copy(item.Tip[:len(item.Tip)-1], syscall.StringToUTF16(tip))
-		ok, _, _ := notify.Call(action, ptr(item))
-		if ok != 0 {
+		if publishIcon(item) {
 			tips[i] = tip
 		} else {
 			*item = trayIcon{}
@@ -103,4 +102,13 @@ func refreshLevels(recreate bool) {
 		}
 		u("DestroyIcon").Call(ico)
 	}
+}
+
+// NIM_ADD alone fails for icons that survived a lock or sleep.
+func publishIcon(item *trayIcon) bool {
+	ok, _, _ := notify.Call(1, ptr(item))
+	if ok == 0 {
+		ok, _, _ = notify.Call(0, ptr(item))
+	}
+	return ok != 0
 }
