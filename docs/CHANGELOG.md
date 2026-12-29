@@ -1,3 +1,11 @@
+# PrismRGB 1.5.0
+
+- Réouverture automatique de PrismRGB après une mise à jour depuis l’application.
+- Démarrage accéléré facultatif du service OpenRGB après stabilisation USB, avec démarrage différé de Windows en secours.
+- Démarrage en deux temps sur les cartes compatibles avec le contrôleur IT5711 pour limiter les clignotements au lancement des effets.
+- Affichage des délais de connexion et de premier envoi à la carte mère, avec des messages d’erreur numérotés.
+- Correction des lectures du registre lors de l’activation et du premier démarrage.
+
 # PrismRGB 1.4.1
 
 - Ajout du lien vers le dépôt GitHub dans les réglages, à côté de la version de l’agent.
