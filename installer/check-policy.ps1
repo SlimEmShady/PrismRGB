@@ -1,3 +1,4 @@
+if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') { & (Join-Path $PSScriptRoot 'check-registration.ps1') }
 # Mock Task Scheduler, registry, devices and service operations. No elevated access.
 $ErrorActionPreference = 'Stop'
 $script:task = $null
