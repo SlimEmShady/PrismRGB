@@ -153,38 +153,36 @@ func previousAgent() string {
 	}
 	return ""
 }
-func prepare(remove bool) error {
+func prepare(remove bool) (bool, error) {
 	p := previousAgent()
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "PrismRGB")
 	dest := filepath.Join(dir, "PrismRGB.exe")
 	if remove && !strings.EqualFold(p, dest) {
 		p = ""
 	}
-	if p != "" && strings.EqualFold(runningPath(), p) {
+	running := p != "" && strings.EqualFold(runningPath(), p)
+	if running {
 		if err := local("quit", nil); err != nil {
-			return err
+			return false, err
 		}
 		waitFree()
 	}
 	if remove {
 		_ = loginRegistry.ensure(dest, false)
 		if detectSystem().Managed && policy("restore") != nil {
-			return fmt.Errorf("Restauration du service annulée. La tâche est conservée.")
+			return false, fmt.Errorf("Restauration du service annulée. La tâche est conservée.")
 		}
-		return nil
+		return false, nil
 	}
 	if e := os.MkdirAll(dir, 0700); e != nil {
-		return e
+		return false, e
 	}
 	if p == "" {
 		if f, e := os.Stat(filepath.Join(dir, "config.json")); e == nil && !f.IsDir() {
-			return nil
+			return false, nil
 		}
 	}
-	if err := importSettings(p, dir); err != nil {
-		return err
-	}
-	return nil
+	return running, importSettings(p, dir)
 }
 func configure() {
 	r := detectSystem()
@@ -224,9 +222,15 @@ func dispatchSetup() {
 	var err error
 	switch os.Args[1] {
 	case "--prepare":
-		err = prepare(false)
+		// The setup helper reports whether it closed a live agent.
+		// Old updaters only pass /S, so this must be decided by the new installer.
+		var running bool
+		running, err = prepare(false)
+		if err == nil && running {
+			os.Exit(10)
+		}
 	case "--uninstall":
-		err = prepare(true)
+		_, err = prepare(true)
 	case "--configure":
 		exe, _ := os.Executable()
 		if err = os.Chdir(filepath.Dir(exe)); err == nil {

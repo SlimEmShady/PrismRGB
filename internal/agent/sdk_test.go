@@ -196,3 +196,27 @@ func TestRestore(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceIntensity(t *testing.T) {
+	old := s
+	defer func() { s = old }()
+	s.Config.On = true
+	s.Locked = false
+	d := Device{Count: 1, Points: [][2]float64{{0, 0}}, solid: make([]byte, 4)}
+	p := Style{Effect: "Fixe", Palette: []string{"#ffffff"}, Sat: 100, Light: 80}
+	m := defaultMap(0)
+	m.Enabled = true
+	for _, tc := range []struct {
+		percent int
+		want    byte
+	}{{0, 0}, {50, 102}, {100, 204}} {
+		m.Light = tc.percent
+		amount := ecoLevel(d, m, 0)
+		direct := render(d, m, p, amount, 0)[6:]
+		global := solidFrame(d, m, p, amount)
+		want := []byte{tc.want, tc.want, tc.want, 0}
+		if !bytes.Equal(direct, want) || !bytes.Equal(global, want) {
+			t.Errorf("intensity %d%%: direct %v, global %v, want %v", tc.percent, direct, global, want)
+		}
+	}
+}
