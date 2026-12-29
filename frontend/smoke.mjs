@@ -10,9 +10,22 @@ try {
   });
   p.setDefaultTimeout(5000);
   const errors = [];
+  let restarting = false;
   p.on("pageerror", (error) => errors.push(error.message));
   p.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() !== "error") return;
+    // The local API intentionally stops listening between agent instances.
+    // Only the background state poll may be refused during that handover.
+    const url = message.location().url;
+    if (
+      restarting &&
+      url === "http://127.0.0.1:17841/api/state" &&
+      message.text() === "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    ) {
+      console.log("State poll during restart, waiting for the new instance");
+      return;
+    }
+    errors.push(message.text() + " " + url);
   });
   await p.goto("http://127.0.0.1:17841");
   const click = (x) => (
@@ -376,8 +389,15 @@ try {
         ).json()
       ).Instance,
   );
-  await click("Redémarrer l’agent");
-  await p.waitForTimeout(3000);
+  restarting = true;
+  await Promise.all([
+    p.waitForEvent("framenavigated", {
+      predicate: (frame) => frame === p.mainFrame(),
+      timeout: 12000,
+    }),
+    click("Redémarrer l’agent"),
+  ]);
+  restarting = false;
   await p.waitForSelector(".brand .version");
   const newInstance = await p.evaluate(
     async () =>
@@ -390,6 +410,7 @@ try {
         ).json()
       ).Instance,
   );
+  if (!newInstance || newInstance === oldInstance) throw Error("restart");
   await click("Réglages");
   await p.waitForSelector("text=Commande vérifiée");
   await click("Connexion et mises à jour");
@@ -403,7 +424,6 @@ try {
   await startup.uncheck();
   await p.waitForSelector("text=Enregistré");
   await p.waitForSelector("text=Démarrage désactivé.");
-  if (newInstance === oldInstance) throw Error("restart");
   await p.evaluate(() =>
     fetch("/api/quit", { method: "POST", headers: { "X-Prism": "1" } }),
   );
