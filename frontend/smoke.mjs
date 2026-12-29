@@ -300,18 +300,29 @@ try {
     .selectOption("mouse");
   await hid.getByText(/détection directe ·/).waitFor();
   await hid.close();
-  // Mock the update endpoints only. No binary is downloaded or launched.
+  // Mock Windows integration and update endpoints. No system commands run.
   for (const language of ["fr", "en"]) {
     const view = await b.newPage();
     view.setDefaultTimeout(5000);
     view.on("pageerror", (e) => errors.push(e.message));
     const french = language === "fr";
     let installs = 0;
+    const serviceActions = [];
+    await view.route("**/api/integration", (route) => {
+      serviceActions.push(route.request().postDataJSON().Action);
+      return route.fulfill({ status: 202, body: "" });
+    });
     await view.route("**/api/state", async (route) => {
       const response = await route.fetch();
       const data = await response.json();
       data.Demo = false;
       data.Config.Language = language;
+      const adaptive = serviceActions.at(-1) === "adaptive";
+      data.FirstSDKMillis = 32700;
+      data.Integration = {
+        Service: true, Installed: true, Managed: adaptive, Adaptive: adaptive,
+        Start: adaptive ? "Après stabilisation USB" : "Automatique différé",
+      };
       data.ReleaseVersion = "1.5.0";
       data.ReleaseStatus = "PrismRGB v1.5.0 disponible.";
       await route.fulfill({ response, json: data });
@@ -368,6 +379,19 @@ try {
       .getByText(french ? "Réglages" : "Settings", { exact: true })
       .first()
       .click();
+    await view.getByText(french ? "Connexion et mises à jour" : "Connection and updates", { exact: true }).click();
+    await view.getByText(/32\.7 s/).waitFor();
+    const accelerate = view.getByRole("button", {
+      name: french ? "Activer le démarrage accéléré" : "Enable accelerated startup",
+    });
+    await accelerate.click();
+    await view.getByText(french ? "Après stabilisation USB" : "After USB stabilization", {exact: true}).waitFor();
+    await view.getByRole("button", {
+      name: french ? "Passer au démarrage différé" : "Switch to delayed startup",
+    }).click();
+    await accelerate.waitFor();
+    if (serviceActions.join(",") !== "adaptive,delayed")
+      throw Error("unexpected OpenRGB startup action");
     const repo = view.getByRole("link", {
       name: french ? "PrismRGB sur GitHub" : "PrismRGB on GitHub",
       exact: true,

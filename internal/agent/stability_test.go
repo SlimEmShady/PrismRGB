@@ -178,3 +178,21 @@ func exerciseBoard(t *testing.T, fixed, freeze bool) {
 		t.Fatal("stream")
 	}
 }
+
+func TestServiceStartupRetry(t *testing.T) {
+	for _, test := range []struct {
+		name                        string
+		connected, refresh, waiting bool
+		age, want                   time.Duration
+	}{
+		{"boot", false, false, true, 30 * time.Second, 500 * time.Millisecond},
+		{"timeout", false, false, true, 90 * time.Second, 3 * time.Second},
+		{"not initial service startup", false, false, false, 0, 3 * time.Second},
+		{"handshake failed", true, false, true, 0, 3 * time.Second},
+		{"manual refresh", true, true, false, 0, 100 * time.Millisecond},
+	} {
+		if got := sdkRetry(test.connected, test.refresh, test.waiting, test.age); got != test.want {
+			t.Errorf("%s: %v, want %v", test.name, got, test.want)
+		}
+	}
+}

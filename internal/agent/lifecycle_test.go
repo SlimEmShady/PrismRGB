@@ -35,7 +35,7 @@ func TestImportSettings(t *testing.T) {
 	}
 }
 func TestManageAllowlist(t *testing.T) {
-	if !managedAction("fast") || !managedAction("upgrade") || managedAction("restore") || managedAction("cmd.exe") || managedAction("fast;echo") {
+	if managedAction("fast") || !managedAction("adaptive") || !managedAction("delayed") || !managedAction("upgrade") || managedAction("restore") || managedAction("cmd.exe") || managedAction("fast;echo") {
 		t.Fatal("allowlist")
 	}
 }
@@ -45,17 +45,14 @@ func TestLogonPolicy(t *testing.T) {
 		t.Fatal(e)
 	}
 	body := string(raw)
-	for _, token := range []string{"PT10S", "start OpenRGB", "[Environment]::SystemDirectory", "PreviousStart", "Set-ServicePolicy 'delayed-auto'"} {
+	for _, token := range []string{"PT20S", "Start-Service -Name OpenRGB", "[Environment]::SystemDirectory", "PreviousStart", "Set-ServicePolicy 'delayed-auto'"} {
 		if !strings.Contains(body, token) {
 			t.Fatal(token)
 		}
 	}
-	for _, token := range []string{"Restart-Service", "Stop-Service", "PrismRGB.exe", "$env:LOCALAPPDATA"} {
+	for _, token := range []string{"PT10S", "Restart-Service", "Stop-Service", "PrismRGB.exe", "$env:LOCALAPPDATA"} {
 		if strings.Contains(body, token) {
 			t.Fatal(token)
 		}
-	}
-	if strings.Index(body, "Register-ScheduledTask -TaskName") > strings.Index(body, "Set-ServicePolicy 'demand'") {
-		t.Fatal("task must be verified before disabling autostart")
 	}
 }

@@ -89,6 +89,7 @@ export type State = {
   Integration: {
     Service: boolean;
     Managed: boolean;
+    Adaptive: boolean;
     Installed: boolean;
     Busy: boolean;
     Start: string;
@@ -129,6 +130,7 @@ export type State = {
   StartOK: boolean;
   LastLogin: number;
   SDKStarts: number;
+  FirstSDKMillis: number;
   WindowsBusy: boolean;
   WindowsError: string;
   WindowsLevels: Record<

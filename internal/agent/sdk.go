@@ -128,6 +128,9 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 	}
 	s.Online = true
 	s.WaitingSDK = false
+	if s.SDKStarts == 0 {
+		s.FirstSDKMillis = time.Since(start).Milliseconds()
+	}
 	s.SDKStarts++
 	s.Boards = map[string]boardInfo{}
 	if stableAfter.IsZero() {
@@ -468,6 +471,19 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 		time.Sleep(max(time.Millisecond, time.Until(wakeAt)))
 	}
 }
+
+// Poll only a missing listener more frequently at login. Once OpenRGB accepts
+// TCP, keep the normal backoff on protocol errors and the full inventory checks.
+func sdkRetry(connected, refreshed, waitingForService bool, elapsed time.Duration) time.Duration {
+	if refreshed {
+		return 100 * time.Millisecond
+	}
+	if !connected && waitingForService && elapsed < 90*time.Second {
+		return 500 * time.Millisecond
+	}
+	return 3 * time.Second
+}
+
 func engine() {
 	for {
 		mu.Lock()
@@ -494,11 +510,8 @@ func engine() {
 		if e == nil {
 			s.Status = "Actualisation…"
 		}
+		delay := sdkRetry(conn != nil, e == nil, s.Integration.Service && s.SDKStarts == 0, time.Since(start))
 		mu.Unlock()
-		delay := 3 * time.Second
-		if e == nil {
-			delay = 100 * time.Millisecond
-		}
 		select {
 		case <-reload:
 		case <-time.After(delay):

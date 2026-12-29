@@ -13,12 +13,13 @@ var managing atomic.Bool
 
 type Integration struct {
 	Service, Managed, Installed, Busy bool
+	Adaptive                          bool
 	Start, Result, Version            string
 }
 
 func managedAction(a string) bool {
 	switch a {
-	case "fast", "delayed", "install", "upgrade", "inspect":
+	case "adaptive", "delayed", "install", "upgrade", "inspect":
 		return true
 	}
 	return false
