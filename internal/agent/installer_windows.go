@@ -114,12 +114,16 @@ func policy(mode string) error {
 		return fmt.Errorf("option inconnue")
 	}
 	// Launch the system PowerShell with a fixed script, elevated only for the service settings.
-	body := "$policy='" + mode + "'\r\n" + installer.PolicyScript
-	quoted := strings.ReplaceAll(body, "'", "''")
-	wrapper := "$ErrorActionPreference='Stop'; $s='" + quoted + "'; $p=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList ('-NoProfile -NonInteractive -Command '+[char]34+$s.Replace([string][char]34,([string][char]92+[char]34))+[char]34) -WindowStyle Hidden -Verb RunAs -Wait -PassThru;exit $p.ExitCode"
+	wrapper := strings.NewReplacer("__MODE__", mode, "__POLICY__", installer.PolicyScript).Replace(installer.PolicyLauncher)
 	cmd := exec.Command(psPath(), "-NoProfile", "-NonInteractive", "-Command", wrapper)
 	hide(cmd)
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		if e, ok := err.(*exec.ExitError); ok {
+			return policyFailure(e.ExitCode())
+		}
+		return policyFailure(42)
+	}
+	return nil
 }
 func winget(action string) error {
 	path := filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WindowsApps", "winget.exe")
@@ -137,8 +141,8 @@ func manageSystem(a string) string {
 		if !r.Service || r.Start == "Désactivé" {
 			return "Service OpenRGB absent ou désactivé."
 		}
-		if policy(a) != nil {
-			return "Modification annulée ou refusée. Vérifie le service et les autorisations Windows."
+		if err := policy(a); err != nil {
+			return err.Error()
 		}
 		return "Démarrage configuré pour la prochaine session. Aucun service redémarré."
 	case "install", "upgrade":

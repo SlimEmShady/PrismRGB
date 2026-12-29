@@ -89,3 +89,37 @@ func fromRunLine(line string) string {
 	}
 	return p
 }
+
+// PowerShell returns only the failed stage. Never forward raw elevated output
+// (which can include paths, device IDs or command text) to the web interface.
+func policyFailure(code int) error {
+	switch code {
+	case 41:
+		return fmt.Errorf("Demande d’autorisation Windows annulée (41).")
+	case 42:
+		return fmt.Errorf("Impossible de lancer PowerShell avec les droits administrateur (42).")
+	case 43:
+		return fmt.Errorf("Lecture des paramètres de démarrage impossible (43).")
+	case 44:
+		return fmt.Errorf("Le nom de la tâche est déjà utilisé par un autre programme (44).")
+	case 45:
+		return fmt.Errorf("Service OpenRGB absent ou désactivé (45).")
+	case 46:
+		return fmt.Errorf("Inventaire USB indisponible (46).")
+	case 47:
+		return fmt.Errorf("Impossible de sauvegarder le démarrage initial du service (47).")
+	case 48:
+		return fmt.Errorf("Impossible de préparer la tâche Windows (48).")
+	case 49:
+		return fmt.Errorf("Échec du passage du service en démarrage différé (49).")
+	case 50:
+		return fmt.Errorf("Windows n’a pas enregistré la tâche de démarrage (50).")
+	case 51:
+		return fmt.Errorf("La tâche enregistrée ne correspond pas au démarrage demandé (51).")
+	case 52:
+		return fmt.Errorf("Windows n’a pas confirmé le mode de démarrage dans le registre (52).")
+	case 53:
+		return fmt.Errorf("Impossible de restaurer le démarrage du service (53).")
+	}
+	return fmt.Errorf("Le script de configuration a échoué avant confirmation du démarrage.")
+}

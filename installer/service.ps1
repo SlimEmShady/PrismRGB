@@ -14,32 +14,45 @@ function Set-ServicePolicy([string]$Policy) {
         if ($state.Start -ne 2 -or $state.DelayedAutoStart -ne 1) {throw 'Mode differe non confirme'}
     }
 }
-$old = Get-ItemPropertyValue -Path $key -Name PreviousStart -ErrorAction SilentlyContinue
+$stage = 43
+# Windows PowerShell throws on an absent value even with SilentlyContinue.
+# Read the key as a whole so optional properties can be missing on first use.
+$saved = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+$old = $saved.PreviousStart
 $task = Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
+$stage = 44
 if ($task -and $task.Description -notin @($marker,'PrismRGB 1 - OpenRGB logon')) {throw 'Nom de tache deja utilise'}
 if ($policy -eq 'restore' -or $policy -eq 'delayed') {
+    $stage = 53
     if (Test-Path $serviceKey) {
         if ($policy -eq 'delayed') {Set-ServicePolicy 'delayed-auto'}
         elseif ($old) {Set-ServicePolicy $old}
     }
     if ($task) {Unregister-ScheduledTask -TaskPath '\' -TaskName $taskName -Confirm:$false}
-    Remove-ItemProperty -Path $key -Name USBStartup,PreviousStart,BoardBoot,LastGuardedBoot -ErrorAction SilentlyContinue
+    foreach ($field in 'USBStartup','PreviousStart','BoardBoot','LastGuardedBoot') {
+        if ($null -ne $saved.$field) {Remove-ItemProperty -Path $key -Name $field}
+    }
     exit 0
 }
 if ($policy -notin @('adaptive','guarded')) {throw 'Option inconnue'}
+$stage = 45
 $service = Get-ItemProperty $serviceKey
 if ($service.Start -notin @(2,3)) {throw 'Service absent ou desactive'}
 
-# Only remember whether the IT5711 was present, never device IDs or serial numbers.
-$devices = @(Get-PnpDevice -Class USB,HIDClass -PresentOnly)
-if (!$devices.Count) {throw 'Inventaire USB indisponible'}
-$priorMode = Get-ItemPropertyValue -Path $key -Name USBStartup -ErrorAction SilentlyContinue
-$ite = [bool]($devices.InstanceId -like '*VID_048D&PID_5711*')
-if ($policy -eq 'guarded' -and !$ite) {throw 'IT5711 absent'}
-$requireITE = $priorMode -in @(2,3) -or $ite
+# A guarded task always requires a live IT5711 at logon. Activation must
+# also work while the controller is asleep or not yet enumerated.
+$stage = 46
+$mode = 3
+if ($policy -eq 'adaptive') {
+    $devices = @(Get-PnpDevice -Class USB,HIDClass -PresentOnly)
+    if (!$devices.Count) {throw 'Inventaire USB indisponible'}
+    $priorMode = $saved.USBStartup
+    $mode = if ($priorMode -in @(2,3) -or ($devices.InstanceId -like '*VID_048D&PID_5711*')) {2} else {1}
+}
+$stage = 47
 if (!$old) {
     $old = if ($service.Start -eq 3) {'demand'} elseif ($service.DelayedAutoStart -eq 1) {'delayed-auto'} else {'auto'}
-    New-Item -Path $key -Force | Out-Null
+    if (!(Test-Path $key)) {New-Item -Path $key -Force | Out-Null}
     New-ItemProperty -Path $key -Name PreviousStart -PropertyType String -Value $old -Force | Out-Null
 }
 
@@ -48,7 +61,8 @@ if (!$old) {
 $guard = {
     $ErrorActionPreference = 'Stop'
     $key = 'HKLM:\SOFTWARE\PrismRGB'
-    $mode = Get-ItemPropertyValue -Path $key -Name USBStartup
+    $saved = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+    $mode = $saved.USBStartup
     if ($mode -notin @(1,2,3)) {return}
     $stable = 0
     $previous = ''
@@ -67,7 +81,7 @@ $guard = {
         $previous = $snapshot
         $stable++
         if ($stable -lt 3) {continue}
-        if ((Get-ItemPropertyValue -Path $key -Name USBStartup) -ne $mode) {return}
+        if ((Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).USBStartup -ne $mode) {return}
         $svc = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\OpenRGB'
         if ($svc.Start -ne 2 -or $svc.DelayedAutoStart -ne 1) {return}
         if ((Get-Service -Name OpenRGB).Status -ne 'Stopped') {return}
@@ -81,7 +95,7 @@ $guard = {
         # Only the task that wins the initial start may restart the service.
         # IgnoreNew serializes logons. Remember the attempt across later sessions.
         $boot = (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime.Ticks
-        if (!$boot -or (Get-ItemPropertyValue -Path $key -Name LastGuardedBoot -ErrorAction SilentlyContinue) -eq $boot) {return}
+        if (!$boot -or $saved.LastGuardedBoot -eq $boot) {return}
         function Set-Phase($phase) {
             New-ItemProperty -Path $key -Name BoardBoot -PropertyType String -Value ($stamp + ',' + $phase) -Force | Out-Null
         }
@@ -100,7 +114,7 @@ $guard = {
             return $false
         }
         $stamp = [string][DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-        if ((Get-ItemPropertyValue -Path $key -Name USBStartup) -ne 3) {return}
+        if ((Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).USBStartup -ne 3) {return}
         New-ItemProperty -Path $key -Name LastGuardedBoot -PropertyType QWord -Value $boot -Force | Out-Null
         Set-Phase 'waiting'
         $result = 'failed'
@@ -111,33 +125,38 @@ $guard = {
             $first = Service-Id
             if (!$first -or !(Wait-Listener $first)) {return}
             Start-Sleep -Seconds 5
-            if ((Get-ItemPropertyValue -Path $key -Name USBStartup) -ne 3) {return}
+            if ((Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).USBStartup -ne 3) {return}
             if (!(Wait-Listener $first) -or (Service-Id) -ne $first) {return}
             Restart-Service -Name OpenRGB -ErrorAction Stop
             $second = Service-Id
             if ($second -and $second -ne $first -and (Wait-Listener $second)) {$result = 'ready'}
         } finally {
-            if ((Get-ItemPropertyValue -Path $key -Name USBStartup -ErrorAction SilentlyContinue) -eq 3) {Set-Phase $result}
+            if ((Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).USBStartup -eq 3) {Set-Phase $result}
         }
         return
     }
 }
+$stage = 48
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $trigger.Delay = 'PT20S'
 $exe = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-$arguments = '-NoProfile -NonInteractive -Command "' + $guard.ToString().Trim() + '"'
+$arguments = '-NoProfile -NonInteractive -Command ' + [char]34 + $guard.ToString().Trim() + [char]34
 $action = New-ScheduledTaskAction -Execute $exe -Argument $arguments
 $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
 $options = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
 try {
-    Set-ServicePolicy 'delayed-auto'
+    $stage = 49
+    if ($service.Start -ne 2 -or $service.DelayedAutoStart -ne 1) {Set-ServicePolicy 'delayed-auto'}
+    $stage = 50
     Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Description $marker -Trigger $trigger -Action $action -Principal $principal -Settings $options -Force | Out-Null
+    $stage = 51
     $check = Get-ScheduledTask -TaskName $taskName -TaskPath '\'
     if ($check.Triggers[0].Delay -ne 'PT20S' -or $check.Actions[0].Execute -ne $exe -or $check.Actions[0].Arguments.Replace([string][char]13,'') -ne $arguments.Replace([string][char]13,'')) {
         throw 'Tache non confirmee'
     }
-    $mode = if ($policy -eq 'guarded') {3} elseif ($requireITE) {2} else {1}
+    $stage = 52
     New-ItemProperty -Path $key -Name USBStartup -PropertyType DWord -Value $mode -Force | Out-Null
+    if ((Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).USBStartup -ne $mode) {throw 'Mode non confirme'}
 } catch {
     # Never leave a machine dependent on a broken or legacy logon task.
     Remove-ItemProperty -Path $key -Name USBStartup -ErrorAction SilentlyContinue
