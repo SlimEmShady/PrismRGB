@@ -32,8 +32,6 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           curl --retry 5 --retry-connrefused --fail --silent http://127.0.0.1:17841/ -o /dev/null
           CHROMIUM=$(command -v google-chrome) node frontend/smoke.mjs
-      - shell: pwsh
-        run: ./installer/check-policy.ps1
   windows:
     runs-on: windows-latest
     needs: tests
@@ -47,6 +45,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Test OpenRGB startup with mocked devices and services
+        shell: powershell
+        run: ./installer/check-policy.ps1
       - shell: pwsh
         run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y }

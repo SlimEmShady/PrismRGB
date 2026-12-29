@@ -92,6 +92,16 @@ Si le compteur revient à zéro mais que le violet semble presque éteint, essai
 
 ## Disposition et Z890
 
+### Accélérer le service OpenRGB
+
+Si les LED restent éteintes plusieurs minutes après la connexion à Windows, ouvre **Réglages → OpenRGB → Connexion et mises à jour**. Vérifie que le service est en démarrage automatique différé. Note le temps entre le lancement de PrismRGB et la première connexion au SDK. Clique sur **Activer le démarrage accéléré**, accepte la demande Windows puis redémarre le PC. Le réglage s’applique à tous les utilisateurs.
+
+Une tâche Windows attend 20 secondes après l’ouverture de session puis compare trois inventaires USB et HID espacés de cinq secondes. Si le contrôleur IT5711 était présent lors de l’activation, sa présence est requise. La tâche peut demander le démarrage du service au plus tôt après 30 secondes. Si les périphériques changent ou signalent une erreur, elle attend, dans la limite de neuf relevés. Windows conserve son démarrage différé. La tâche ne redémarre jamais OpenRGB et ne modifie aucune LED.
+
+Compare les temps de connexion après redémarrage. Un inventaire stable ne garantit pas que le micrologiciel de la carte est prêt. Si la tour clignote, choisis **Passer au démarrage différé** au même endroit puis redémarre Windows.
+
+### Éclairage de la tour
+
 Dans **Réglages → Éclairage de la tour**, choisis le profil synchronisé, le dégradé immobile ou la première couleur du profil si disponible. Active ou désactive le pilotage dans Disposition. Les options de maintenance sont regroupées dans **OpenRGB → Connexion et mises à jour**.
 
 Le plan affiche le profil sélectionné. Les silhouettes sont des approximations et ne reproduisent pas chaque touche ni l’emplacement exact des LED. Les trois cercles du dessin de carte mère représentent les trois en-têtes, pas un inventaire de tes ventilateurs. La couleur d’un point dépend de sa position, de la taille et de la rotation. Le fond ne simule pas la veille ni l’atténuation individuelle. La forme Ventilateur distribue les points d’un contrôleur en cercle. Les zones ne se déplacent pas séparément.

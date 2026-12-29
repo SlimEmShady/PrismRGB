@@ -108,6 +108,7 @@ type State struct {
 	StartOK                       bool
 	LastLogin                     int64
 	SDKStarts                     int
+	FirstSDKMillis                int64
 	WindowsLevels                 map[string]Battery
 	WindowsBusy                   bool
 	WindowsError                  string

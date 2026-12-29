@@ -52,9 +52,13 @@ func detectSystem() Integration {
 	if k, e := registry.OpenKey(registry.LOCAL_MACHINE, machineKey, registry.QUERY_VALUE); e == nil {
 		_, _, e = k.GetStringValue("PreviousStart")
 		r.Managed = e == nil
+		mode, _, _ := k.GetIntegerValue("USBStartup")
+		r.Adaptive = r.Managed && (mode == 1 || mode == 2)
 		k.Close()
 	}
-	if r.Managed && r.Start == "Manuel" {
+	if r.Adaptive && r.Start == "Automatique différé" {
+		r.Start = "Après stabilisation USB"
+	} else if r.Managed && !r.Adaptive && r.Start == "Manuel" {
 		r.Start = "À la connexion · 10 s"
 	}
 	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
@@ -86,7 +90,7 @@ func psPath() string {
 	return filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 func policy(mode string) error {
-	if mode != "fast" && mode != "restore" && mode != "delayed" {
+	if mode != "adaptive" && mode != "restore" && mode != "delayed" {
 		return fmt.Errorf("option inconnue")
 	}
 	// Launch the system PowerShell with a fixed script, elevated only for the service settings.
@@ -108,9 +112,10 @@ func manageSystem(a string) string {
 	switch a {
 	case "inspect":
 		return "Détection terminée."
-	case "fast", "delayed":
-		if !detectSystem().Service {
-			return "Service OpenRGB absent."
+	case "adaptive", "delayed":
+		r := detectSystem()
+		if !r.Service || r.Start == "Désactivé" {
+			return "Service OpenRGB absent ou désactivé."
 		}
 		if policy(a) != nil {
 			return "Modification annulée ou refusée. Vérifie le service et les autorisations Windows."
@@ -133,8 +138,15 @@ func manageSystem(a string) string {
 			}
 			return "WinGet indisponible ou opération inachevée (" + err.Error() + "). Vérifie App Installer et la source winget."
 		}
-		if before.Managed && detectSystem().Service && policy("fast") != nil {
-			return "OpenRGB actualisé. Vérifie le démarrage rapide dans Réglages."
+		if before.Managed && detectSystem().Service {
+			// Never recreate the legacy 10-second task during an OpenRGB upgrade.
+			mode := "delayed"
+			if before.Adaptive {
+				mode = "adaptive"
+			}
+			if policy(mode) != nil {
+				return "OpenRGB actualisé. Vérifie son mode de démarrage dans Réglages."
+			}
 		}
 		return "Opération WinGet terminée. La détection a été actualisée."
 	}
@@ -209,7 +221,7 @@ func configure() {
 			_ = os.Rename("config.tmp", "config.json")
 		}
 	}
-	if r.Service && r.Managed && prompt("Revenir au démarrage différé d’OpenRGB ?\n\nRecommandé si la tour clignote après redémarrage. La tâche de démarrage à 10 secondes sera supprimée pour tous les utilisateurs. Windows pourra attendre quelques minutes avant de lancer OpenRGB. Choisis Non pour conserver le réglage actuel.", true) {
+	if r.Service && r.Managed && !r.Adaptive && r.Start == "À la connexion · 10 s" && prompt("Revenir au démarrage différé d’OpenRGB ?\n\nRecommandé si la tour clignote après redémarrage. La tâche de démarrage à 10 secondes sera supprimée pour tous les utilisateurs. Windows pourra attendre quelques minutes avant de lancer OpenRGB. Choisis Non pour conserver le réglage actuel.", true) {
 		if policy("delayed") != nil {
 			prompt("Modification non confirmée. Dans Réglages, vérifie le démarrage différé avant de redémarrer Windows.", false)
 		}

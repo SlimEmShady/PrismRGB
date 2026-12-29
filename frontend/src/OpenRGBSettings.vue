@@ -13,7 +13,7 @@ const emit = defineEmits<{ manage: [action: string] }>();
       }}</strong>
     </div>
     <p v-if="st.Integration.Service">
-      Service Windows · {{ st.Integration.Start }}
+      <span>Service Windows ·</span> <span>{{ st.Integration.Start }}</span>
     </p>
     <p v-else-if="!st.Online && !st.Demo">
       PrismRGB attend le serveur local sur le port 6742.
@@ -28,18 +28,37 @@ const emit = defineEmits<{ manage: [action: string] }>();
     <details class="advanced">
       <summary>Connexion et mises à jour</summary>
       <template v-if="st.Integration.Service">
-        <p>
-          Le démarrage différé laisse Windows initialiser les périphériques.
-          Changer ce réglage nécessite une autorisation Windows et concerne tous
-          les utilisateurs.
+        <p v-if="st.FirstSDKMillis > 0">
+          <span>Première connexion depuis le lancement de PrismRGB</span> ·
+          {{ Math.round(st.FirstSDKMillis / 100) / 10 }} s
         </p>
-        <button
-          v-if="!st.Integration.Start.toLowerCase().includes('différé')"
-          :disabled="st.Integration.Busy || dirty"
-          @click="emit('manage', 'delayed')"
-        >
-          Passer au démarrage différé
-        </button>
+        <template v-if="st.Integration.Start && st.Integration.Start !== 'Désactivé'">
+          <p>
+            Le démarrage accéléré attend au moins 30 s après la connexion et
+            vérifie la stabilité USB. Si les vérifications échouent, Windows
+            conserve son démarrage différé.
+          </p>
+          <p>
+            Ce réglage nécessite une autorisation Windows et concerne tous les
+            utilisateurs. Si les LED clignotent, repasse au démarrage différé.
+          </p>
+          <div class="actions">
+            <button
+              v-if="!st.Integration.Adaptive"
+              :disabled="st.Demo || st.Integration.Busy || dirty"
+              @click="emit('manage', 'adaptive')"
+            >
+              Activer le démarrage accéléré
+            </button>
+            <button
+              v-if="st.Integration.Managed || st.Integration.Start !== 'Automatique différé'"
+              :disabled="st.Demo || st.Integration.Busy || dirty"
+              @click="emit('manage', 'delayed')"
+            >
+              Passer au démarrage différé
+            </button>
+          </div>
+        </template>
       </template>
       <label v-else
         >Au lancement<select v-model="c.OpenRGBMode" id="openrgb-mode">
