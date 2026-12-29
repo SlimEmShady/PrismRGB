@@ -26,6 +26,9 @@ VIAddVersionKey "LegalCopyright" "PrismRGB contributors"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "French"
+; --prepare returns 10 only after stopping a running instance.
+!define AGENT_STOPPED 10
+Var prepareResult
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Windows x64 est nécessaire."
@@ -39,10 +42,12 @@ Section
   File "..\out\PrismRGB.exe"
   DetailPrint "Préparation et reprise des réglages…"
   ClearErrors
-  ExecWait '"$PLUGINSDIR\PrismRGB.exe" --prepare' $0
+  ExecWait '"$PLUGINSDIR\PrismRGB.exe" --prepare' $prepareResult
   IfErrors failed
-  StrCmp $0 0 +2
-  Goto failed
+  ${If} $prepareResult != 0
+  ${AndIf} $prepareResult != ${AGENT_STOPPED}
+    Goto failed
+  ${EndIf}
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "..\out\PrismRGB-UI.exe"
@@ -65,9 +70,19 @@ Section
   IfErrors failed
   StrCmp $0 0 +2
   Goto failed
+  ; Interactive installs use the finish page. An in-app update must reopen the UI.
   IfSilent 0 done
-  Exec '"$INSTDIR\PrismRGB.exe" --silent'
-  Goto done
+  ClearErrors
+  ${If} $prepareResult == ${AGENT_STOPPED}
+    Exec '"$INSTDIR\PrismRGB.exe" --relaunch'
+  ${Else}
+    Exec '"$INSTDIR\PrismRGB.exe" --silent'
+  ${EndIf}
+  IfErrors launch_failed done
+  launch_failed:
+  MessageBox MB_ICONSTOP "Installation terminée. Windows n’a pas pu lancer PrismRGB. Ouvre-le depuis le menu Démarrer."
+  SetErrorLevel 1
+  Abort
   failed:
   MessageBox MB_ICONSTOP "Configuration interrompue. Vérifie que PrismRGB peut être fermé, puis relance l’installateur."
   SetErrorLevel 1

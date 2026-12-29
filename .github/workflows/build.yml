@@ -51,6 +51,10 @@ jobs:
         run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y }
           ./build.cmd
+      - name: Check silent install and automatic reopening after update
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./installer/check-update.ps1 -Setup (Get-Item out/PrismRGB-Setup-*-x64.exe).FullName
       - uses: actions/upload-artifact@v4
         with:
           name: PrismRGB-Windows-x64
