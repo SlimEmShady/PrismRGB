@@ -35,7 +35,7 @@ func TestImportSettings(t *testing.T) {
 	}
 }
 func TestManageAllowlist(t *testing.T) {
-	if managedAction("fast") || !managedAction("adaptive") || !managedAction("delayed") || !managedAction("upgrade") || managedAction("restore") || managedAction("cmd.exe") || managedAction("fast;echo") {
+	if managedAction("fast") || !managedAction("guarded") || !managedAction("adaptive") || !managedAction("delayed") || !managedAction("upgrade") || managedAction("restore") || managedAction("cmd.exe") || managedAction("fast;echo") {
 		t.Fatal("allowlist")
 	}
 }
@@ -45,12 +45,15 @@ func TestLogonPolicy(t *testing.T) {
 		t.Fatal(e)
 	}
 	body := string(raw)
+	if strings.Count(body, "Restart-Service") != 1 || !strings.Contains(body, "Restart-Service -Name OpenRGB -ErrorAction Stop") {
+		t.Fatal("expected a single non-forced OpenRGB restart")
+	}
 	for _, token := range []string{"PT20S", "Start-Service -Name OpenRGB", "[Environment]::SystemDirectory", "PreviousStart", "Set-ServicePolicy 'delayed-auto'"} {
 		if !strings.Contains(body, token) {
 			t.Fatal(token)
 		}
 	}
-	for _, token := range []string{"PT10S", "Restart-Service", "Stop-Service", "PrismRGB.exe", "$env:LOCALAPPDATA"} {
+	for _, token := range []string{"PT10S", "Restart-Service -Force", "Stop-Service", "PrismRGB.exe", "$env:LOCALAPPDATA"} {
 		if strings.Contains(body, token) {
 			t.Fatal(token)
 		}

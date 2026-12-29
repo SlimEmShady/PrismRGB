@@ -90,6 +90,8 @@ export type State = {
     Service: boolean;
     Managed: boolean;
     Adaptive: boolean;
+    IT5711: boolean;
+    Guarded: boolean;
     Installed: boolean;
     Busy: boolean;
     Start: string;
@@ -131,6 +133,11 @@ export type State = {
   LastLogin: number;
   SDKStarts: number;
   FirstSDKMillis: number;
+  FirstBoardMillis: number;
+  BootAdaptive: boolean;
+  BootPhase: string;
+    IT5711: boolean;
+    Guarded: boolean;
   WindowsBusy: boolean;
   WindowsError: string;
   WindowsLevels: Record<

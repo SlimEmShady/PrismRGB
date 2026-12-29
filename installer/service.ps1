@@ -23,10 +23,10 @@ if ($policy -eq 'restore' -or $policy -eq 'delayed') {
         elseif ($old) {Set-ServicePolicy $old}
     }
     if ($task) {Unregister-ScheduledTask -TaskPath '\' -TaskName $taskName -Confirm:$false}
-    Remove-ItemProperty -Path $key -Name USBStartup,PreviousStart -ErrorAction SilentlyContinue
+    Remove-ItemProperty -Path $key -Name USBStartup,PreviousStart,BoardBoot,LastGuardedBoot -ErrorAction SilentlyContinue
     exit 0
 }
-if ($policy -ne 'adaptive') {throw 'Option inconnue'}
+if ($policy -notin @('adaptive','guarded')) {throw 'Option inconnue'}
 $service = Get-ItemProperty $serviceKey
 if ($service.Start -notin @(2,3)) {throw 'Service absent ou desactive'}
 
@@ -34,7 +34,9 @@ if ($service.Start -notin @(2,3)) {throw 'Service absent ou desactive'}
 $devices = @(Get-PnpDevice -Class USB,HIDClass -PresentOnly)
 if (!$devices.Count) {throw 'Inventaire USB indisponible'}
 $priorMode = Get-ItemPropertyValue -Path $key -Name USBStartup -ErrorAction SilentlyContinue
-$requireITE = $priorMode -eq 2 -or [bool]($devices.InstanceId -like '*VID_048D&PID_5711*')
+$ite = [bool]($devices.InstanceId -like '*VID_048D&PID_5711*')
+if ($policy -eq 'guarded' -and !$ite) {throw 'IT5711 absent'}
+$requireITE = $priorMode -in @(2,3) -or $ite
 if (!$old) {
     $old = if ($service.Start -eq 3) {'demand'} elseif ($service.DelayedAutoStart -eq 1) {'delayed-auto'} else {'auto'}
     New-Item -Path $key -Force | Out-Null
@@ -47,7 +49,7 @@ $guard = {
     $ErrorActionPreference = 'Stop'
     $key = 'HKLM:\SOFTWARE\PrismRGB'
     $mode = Get-ItemPropertyValue -Path $key -Name USBStartup
-    if ($mode -notin @(1,2)) {return}
+    if ($mode -notin @(1,2,3)) {return}
     $stable = 0
     $previous = ''
     for ($i = 0; $i -lt 9; $i++) {
@@ -56,7 +58,7 @@ $guard = {
         if (Get-Process -Name OpenRGB -ErrorAction SilentlyContinue) {return}
         $devices = @(Get-PnpDevice -Class USB,HIDClass -PresentOnly)
         $ids = @($devices.InstanceId | Sort-Object)
-        if (!$ids.Count -or ($devices | Where-Object { !$_.InstanceId -or $_.Status -ne 'OK' }) -or ($mode -eq 2 -and !($ids -like '*VID_048D&PID_5711*'))) {
+        if (!$ids.Count -or ($devices | Where-Object { !$_.InstanceId -or $_.Status -ne 'OK' }) -or ($mode -in @(2,3) -and !($ids -like '*VID_048D&PID_5711*'))) {
             $stable = 0
             continue
         }
@@ -71,7 +73,52 @@ $guard = {
         if ((Get-Service -Name OpenRGB).Status -ne 'Stopped') {return}
         if (Get-Process -Name OpenRGB -ErrorAction SilentlyContinue) {return}
         if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 6742) {return}
-        Start-Service -Name OpenRGB
+        if ($mode -ne 3) {
+            Start-Service -Name OpenRGB
+            return
+        }
+
+        # Only the task that wins the initial start may restart the service.
+        # IgnoreNew serializes logons. Remember the attempt across later sessions.
+        $boot = (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime.Ticks
+        if (!$boot -or (Get-ItemPropertyValue -Path $key -Name LastGuardedBoot -ErrorAction SilentlyContinue) -eq $boot) {return}
+        function Set-Phase($phase) {
+            New-ItemProperty -Path $key -Name BoardBoot -PropertyType String -Value ($stamp + ',' + $phase) -Force | Out-Null
+        }
+        function Service-Id {
+            (Get-CimInstance -ClassName Win32_Service -Filter 'Name=''OpenRGB''').ProcessId
+        }
+        function Wait-Listener($owner) {
+            for ($n = 0; $n -lt 12; $n++) {
+                if ((Service-Id) -ne $owner) {return $false}
+                if ((Get-Service -Name OpenRGB).Status -eq 'Running') {
+                    $listeners = @(Get-NetTCPConnection -LocalPort 6742 -State Listen -ErrorAction SilentlyContinue)
+                    if ($listeners.Count) {return !($listeners | Where-Object { $_.OwningProcess -ne $owner })}
+                }
+                Start-Sleep -Seconds 2
+            }
+            return $false
+        }
+        $stamp = [string][DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        if ((Get-ItemPropertyValue -Path $key -Name USBStartup) -ne 3) {return}
+        New-ItemProperty -Path $key -Name LastGuardedBoot -PropertyType QWord -Value $boot -Force | Out-Null
+        Set-Phase 'waiting'
+        $result = 'failed'
+        try {
+            # Start-Service treats a concurrent start as success. sc.exe distinguishes it.
+            & (Join-Path ([Environment]::SystemDirectory) 'sc.exe') start OpenRGB | Out-Null
+            if ($LASTEXITCODE -ne 0) {$result = 'skipped'; return}
+            $first = Service-Id
+            if (!$first -or !(Wait-Listener $first)) {return}
+            Start-Sleep -Seconds 5
+            if ((Get-ItemPropertyValue -Path $key -Name USBStartup) -ne 3) {return}
+            if (!(Wait-Listener $first) -or (Service-Id) -ne $first) {return}
+            Restart-Service -Name OpenRGB -ErrorAction Stop
+            $second = Service-Id
+            if ($second -and $second -ne $first -and (Wait-Listener $second)) {$result = 'ready'}
+        } finally {
+            if ((Get-ItemPropertyValue -Path $key -Name USBStartup -ErrorAction SilentlyContinue) -eq 3) {Set-Phase $result}
+        }
         return
     }
 }
@@ -81,7 +128,7 @@ $exe = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powers
 $arguments = '-NoProfile -NonInteractive -Command "' + $guard.ToString().Trim() + '"'
 $action = New-ScheduledTaskAction -Execute $exe -Argument $arguments
 $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-$options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+$options = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
 try {
     Set-ServicePolicy 'delayed-auto'
     Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Description $marker -Trigger $trigger -Action $action -Principal $principal -Settings $options -Force | Out-Null
@@ -89,7 +136,7 @@ try {
     if ($check.Triggers[0].Delay -ne 'PT20S' -or $check.Actions[0].Execute -ne $exe -or $check.Actions[0].Arguments.Replace([string][char]13,'') -ne $arguments.Replace([string][char]13,'')) {
         throw 'Tache non confirmee'
     }
-    $mode = if ($requireITE) {2} else {1}
+    $mode = if ($policy -eq 'guarded') {3} elseif ($requireITE) {2} else {1}
     New-ItemProperty -Path $key -Name USBStartup -PropertyType DWord -Value $mode -Force | Out-Null
 } catch {
     # Never leave a machine dependent on a broken or legacy logon task.

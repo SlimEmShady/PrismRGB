@@ -573,9 +573,16 @@ poll();
         </button>
       </div>
       <div v-if="st.Notice" class="banner">{{ st.Notice }}</div>
+      <div v-if="st.BootPhase === 'waiting'" class="banner">
+        Préparation d’OpenRGB avant les effets…
+      </div>
+      <div v-else-if="st.BootPhase === 'failed'" class="banner">
+        Redémarrage d’OpenRGB non confirmé. Pilotage de la carte mère suspendu.
+        Repasse au démarrage différé dans Réglages puis redémarre Windows.
+      </div>
       <div
         class="banner"
-        v-if="st.Status === 'Vérification des périphériques…'"
+        v-else-if="st.Status === 'Vérification des périphériques…'"
       >
         {{ st.Status }}
       </div>

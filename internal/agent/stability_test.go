@@ -64,13 +64,32 @@ func TestBoardGuard(t *testing.T) {
 		t.Fatal("input pacing")
 	}
 }
-func TestBoardSession(t *testing.T)      { exerciseBoard(t, false, false) }
-func TestFixedBoardSession(t *testing.T) { exerciseBoard(t, true, false) }
-func TestFrozenBoard(t *testing.T)       { exerciseBoard(t, false, true) }
-func exerciseBoard(t *testing.T, fixed, freeze bool) {
+func TestBoardSession(t *testing.T)       { exerciseBoard(t, false, false, false) }
+func TestFixedBoardSession(t *testing.T)  { exerciseBoard(t, true, false, false) }
+func TestFrozenBoard(t *testing.T)        { exerciseBoard(t, false, true, false) }
+func TestFailedBoardStartup(t *testing.T) { exerciseBoard(t, false, false, true) }
+func TestBootPhase(t *testing.T) {
+	now := time.UnixMilli(1000000)
+	for _, test := range []struct{ raw, want string }{
+		{"", ""}, {"bad,waiting", ""}, {"999999,custom", ""}, {"999999,waiting", "waiting"},
+		{"999999,ready", "ready"}, {"999999,skipped", "skipped"}, {"999999,failed", "failed"},
+		{"875000,waiting", "failed"}, {"650000,waiting", ""}, {"1050000,waiting", ""},
+	} {
+		if got := bootPhase(test.raw, now, time.Hour); got != test.want {
+			t.Errorf("%s -> %s", test.raw, got)
+		}
+	}
+	if bootPhase("950000,waiting", now, time.Second) != "" {
+		t.Fatal("previous boot")
+	}
+}
+func exerciseBoard(t *testing.T, fixed, freeze, failed bool) {
 	old := s
 	defer func() { s = old }()
 	s = State{Inputs: map[string]Input{}}
+	if failed {
+		s.BootPhase = "failed"
+	}
 	data := bytes.Replace(fixture(), []byte("G915"), []byte("Z890 AORUS ELITE WIFI7"), 1)
 	le.PutUint32(data[4:], 0)
 	le.PutUint16(data[8:], uint16(len("Z890 AORUS ELITE WIFI7")+1))
@@ -129,6 +148,9 @@ func exerciseBoard(t *testing.T, fixed, freeze bool) {
 		if _, e := io.ReadFull(z, b); e != nil {
 			t.Fatal(e)
 		}
+		if failed && le.Uint32(h[8:]) >= 1000 {
+			t.Fatal("board command after failed preparation")
+		}
 		switch le.Uint32(h[8:]) {
 		case 0:
 			sdk{z}.send(0, 0, word(1))
@@ -162,6 +184,18 @@ func exerciseBoard(t *testing.T, fixed, freeze bool) {
 				}
 			}
 		}
+	}
+	mu.Lock()
+	first := s.FirstBoardMillis
+	mu.Unlock()
+	if failed {
+		if reads == 0 || first != 0 {
+			t.Fatal("expected inventory only")
+		}
+		return
+	}
+	if first == 0 {
+		t.Fatal("first board write missing")
 	}
 	if fixed || freeze {
 		if packets != [6]int{1, 0, 0, 1, 1, 1} || modes != 1 {

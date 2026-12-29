@@ -4,8 +4,33 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
+
+// Only a recent handoff from this boot is relevant. The task has a two-minute
+// execution limit. If it vanishes, let peripherals resume but hold board writes.
+func bootPhase(raw string, now time.Time, uptime time.Duration) string {
+	stamp, phase, ok := strings.Cut(raw, ",")
+	ms, err := strconv.ParseInt(stamp, 10, 64)
+	if !ok || err != nil {
+		return ""
+	}
+	age := now.Sub(time.UnixMilli(ms))
+	if age < -time.Second || age > uptime+time.Second || age > 5*time.Minute {
+		return ""
+	}
+	switch phase {
+	case "waiting":
+		if age >= 125*time.Second {
+			return "failed"
+		}
+	case "ready", "skipped", "failed":
+	default:
+		return ""
+	}
+	return phase
+}
 
 var inspectUSB = make(chan struct{}, 1)
 

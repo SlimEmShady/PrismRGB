@@ -12,10 +12,26 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 const servicePath = `SYSTEM\CurrentControlSet\Services\OpenRGB`
 const machineKey = `SOFTWARE\PrismRGB`
+
+// Read the scheduler's machine-wide handoff without elevating the UI.
+func readBootPhase() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, machineKey, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	if mode, _, _ := k.GetIntegerValue("USBStartup"); mode != 3 {
+		return ""
+	}
+	raw, _, _ := k.GetStringValue("BoardBoot")
+	ticks, _, _ := kernel.NewProc("GetTickCount64").Call()
+	return bootPhase(raw, time.Now(), time.Duration(ticks)*time.Millisecond)
+}
 
 func installedRGB() string {
 	for _, base := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")} {
@@ -53,10 +69,14 @@ func detectSystem() Integration {
 		_, _, e = k.GetStringValue("PreviousStart")
 		r.Managed = e == nil
 		mode, _, _ := k.GetIntegerValue("USBStartup")
-		r.Adaptive = r.Managed && (mode == 1 || mode == 2)
+		r.Guarded = r.Managed && mode == 3
+		r.IT5711 = mode == 2 || mode == 3
+		r.Adaptive = r.Managed && (mode == 1 || r.IT5711)
 		k.Close()
 	}
-	if r.Adaptive && r.Start == "Automatique différé" {
+	if r.Guarded && r.Start == "Automatique différé" {
+		r.Start = "Démarrage en deux temps"
+	} else if r.Adaptive && r.Start == "Automatique différé" {
 		r.Start = "Après stabilisation USB"
 	} else if r.Managed && !r.Adaptive && r.Start == "Manuel" {
 		r.Start = "À la connexion · 10 s"
@@ -90,7 +110,7 @@ func psPath() string {
 	return filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 func policy(mode string) error {
-	if mode != "adaptive" && mode != "restore" && mode != "delayed" {
+	if mode != "adaptive" && mode != "guarded" && mode != "restore" && mode != "delayed" {
 		return fmt.Errorf("option inconnue")
 	}
 	// Launch the system PowerShell with a fixed script, elevated only for the service settings.
@@ -112,7 +132,7 @@ func manageSystem(a string) string {
 	switch a {
 	case "inspect":
 		return "Détection terminée."
-	case "adaptive", "delayed":
+	case "adaptive", "guarded", "delayed":
 		r := detectSystem()
 		if !r.Service || r.Start == "Désactivé" {
 			return "Service OpenRGB absent ou désactivé."
@@ -141,7 +161,9 @@ func manageSystem(a string) string {
 		if before.Managed && detectSystem().Service {
 			// Never recreate the legacy 10-second task during an OpenRGB upgrade.
 			mode := "delayed"
-			if before.Adaptive {
+			if before.Guarded {
+				mode = "guarded"
+			} else if before.Adaptive {
 				mode = "adaptive"
 			}
 			if policy(mode) != nil {

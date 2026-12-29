@@ -317,11 +317,16 @@ try {
       const data = await response.json();
       data.Demo = false;
       data.Config.Language = language;
-      const adaptive = serviceActions.at(-1) === "adaptive";
+      const guarded = serviceActions.at(-1) === "guarded";
+      const adaptive = guarded || serviceActions.at(-1) === "adaptive" || (french && !serviceActions.length);
+      if (!french) data.Devices.forEach((d) => d.Split = false);
+      data.BootPhase = guarded ? "ready" : "";
+      data.FirstBoardMillis = 35100;
       data.FirstSDKMillis = 32700;
       data.Integration = {
         Service: true, Installed: true, Managed: adaptive, Adaptive: adaptive,
-        Start: adaptive ? "Après stabilisation USB" : "Automatique différé",
+        IT5711: french, Guarded: guarded,
+        Start: guarded ? "Démarrage en deux temps" : adaptive ? "Après stabilisation USB" : "Automatique différé",
       };
       data.ReleaseVersion = "1.5.0";
       data.ReleaseStatus = "PrismRGB v1.5.0 disponible.";
@@ -382,15 +387,15 @@ try {
     await view.getByText(french ? "Connexion et mises à jour" : "Connection and updates", { exact: true }).click();
     await view.getByText(/32\.7 s/).waitFor();
     const accelerate = view.getByRole("button", {
-      name: french ? "Activer le démarrage accéléré" : "Enable accelerated startup",
+      name: french ? "Activer le démarrage en deux temps" : "Enable accelerated startup",
     });
     await accelerate.click();
-    await view.getByText(french ? "Après stabilisation USB" : "After USB stabilization", {exact: true}).waitFor();
+    await view.getByText(french ? "Démarrage en deux temps" : "After USB stabilization", {exact: true}).waitFor();
     await view.getByRole("button", {
       name: french ? "Passer au démarrage différé" : "Switch to delayed startup",
     }).click();
     await accelerate.waitFor();
-    if (serviceActions.join(",") !== "adaptive,delayed")
+    if (serviceActions.join(",") !== (french ? "guarded,delayed" : "adaptive,delayed"))
       throw Error("unexpected OpenRGB startup action");
     const repo = view.getByRole("link", {
       name: french ? "PrismRGB sur GitHub" : "PrismRGB on GitHub",
