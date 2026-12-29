@@ -8,8 +8,11 @@ $script:delayed = 1
 $script:bad = $false
 $script:command = $null
 function Get-ScheduledTask { $script:task }
-function Get-ItemPropertyValue { param($Name) $script:values[$Name] }
-function Get-ItemProperty { @{Start=$script:start;DelayedAutoStart=$script:delayed} }
+function Get-ItemProperty {
+  param($Path)
+  if ($Path -eq 'HKLM:\SOFTWARE\PrismRGB') {return $script:values}
+  @{Start=$script:start;DelayedAutoStart=$script:delayed}
+}
 function New-Item {}
 function New-ItemProperty { param($Name,$Value) $script:values[$Name]=$Value }
 function Remove-ItemProperty { param($Name) foreach ($n in $Name) {$script:values.Remove($n)} }
@@ -111,11 +114,11 @@ Check-Startup pending 0 0
 Check-Startup busy 0 0
 $policy='guarded'
 $script:scenario='missing'
-$refused=$false
-try {& $scriptblock} catch {$refused=$true}
-if (!$refused -or $values.USBStartup -ne 2) {throw 'IT5711 required'}
-$script:scenario='stable'
+# Registration can run without USB access. Execution still requires a healthy IT5711.
+$script:reads=0
 & $scriptblock
+if ($script:reads) {throw 'guarded activation queried USB'}
+$script:scenario='stable'
 if ($values.USBStartup -ne 3 -or $values.PreviousStart -ne 'delayed-auto') {throw 'upgrade'}
 Check-Startup busy 0 0
 Check-Startup pending 0 0

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,5 +58,32 @@ func TestLogonPolicy(t *testing.T) {
 		if strings.Contains(body, token) {
 			t.Fatal(token)
 		}
+	}
+}
+
+func TestPolicyLauncher(t *testing.T) {
+	policy, err := os.ReadFile("../../installer/service.ps1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	launcher, err := os.ReadFile("../../installer/launch.ps1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(string(policy), "\"") || strings.Contains(string(policy), "\n'@") {
+		t.Fatal("embedded task must keep the launcher string and command quotes intact")
+	}
+	for _, token := range []string{"__MODE__", "__POLICY__", "-Verb RunAs", "exit $p.ExitCode", "exit $stage"} {
+		if strings.Count(string(launcher), token) != 1 {
+			t.Fatal(token)
+		}
+	}
+	for code := 41; code <= 53; code++ {
+		if !strings.Contains(policyFailure(code).Error(), fmt.Sprintf("(%d)", code)) {
+			t.Fatal(code)
+		}
+	}
+	if policyFailure(1).Error() == policyFailure(41).Error() {
+		t.Fatal("script failure shown as UAC cancellation")
 	}
 }
