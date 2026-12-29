@@ -1,3 +1,8 @@
+# PrismRGB 1.4.1
+
+- Ajout du lien vers le dépôt GitHub dans les réglages, à côté de la version de l’agent.
+- Instructions de test en local sous Windows et Linux dans le README en anglais et en français.
+
 # PrismRGB 1.4.0
 
 Cette version publique regroupe les changements des versions de test 1.3.1 à 1.3.5.
