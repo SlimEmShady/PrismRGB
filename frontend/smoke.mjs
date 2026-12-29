@@ -328,30 +328,30 @@ try {
         IT5711: french, Guarded: guarded,
         Start: guarded ? "Démarrage en deux temps" : adaptive ? "Après stabilisation USB" : "Automatique différé",
       };
-      data.ReleaseVersion = "1.5.0";
-      data.ReleaseStatus = "PrismRGB v1.5.0 disponible.";
+      data.ReleaseVersion = "1.6.0";
+      data.ReleaseStatus = "PrismRGB v1.6.0 disponible.";
       await route.fulfill({ response, json: data });
     });
     await view.route("**/api/release-notes", async (route) => {
       await route.fulfill({
         json: {
-          Version: "1.5.0",
+          Version: "1.6.0",
           ReviewID: "test",
           Partial: !french,
           Notes: [
             {
-              Version: "1.5.0",
+              Version: "1.6.0",
               Body: "### English\n- Keyboard wake\n### Français\n- Réveil du clavier",
             },
-            { Version: "1.4.0", Body: "- <img src=x>" },
-            { Version: "1.3.9", Body: "" },
+            { Version: "1.5.2", Body: "- <img src=x>" },
+            { Version: "1.5.1", Body: "" },
           ],
         },
       });
     });
     await view.route("**/api/install-release", async (route) => {
       const body = route.request().postDataJSON();
-      if (body.Version !== "1.5.0" || body.ReviewID !== "test")
+      if (body.Version !== "1.6.0" || body.ReviewID !== "test")
         errors.push("wrong release");
       installs++;
       await route.fulfill({ status: 202, body: "" });
