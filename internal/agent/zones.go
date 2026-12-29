@@ -59,7 +59,11 @@ func recordBoard(d Device, b []byte, split, native bool) {
 		s.Boards = map[string]boardInfo{}
 	}
 	info := s.Boards[d.ID]
-	info.At = time.Now().UnixMilli()
+	now := time.Now()
+	if s.FirstBoardMillis == 0 {
+		s.FirstBoardMillis = max(1, now.Sub(start).Milliseconds())
+	}
+	info.At = now.UnixMilli()
 	info.Frames++
 	if lit == 0 {
 		info.BlackFrames++

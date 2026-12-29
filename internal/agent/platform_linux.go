@@ -3,9 +3,10 @@ package agent
 import "os/exec"
 import "time"
 
-func hide(*exec.Cmd)     {}
-func browser()           {}
-func foreground() string { return "" }
+func hide(*exec.Cmd)        {}
+func browser()              {}
+func foreground() string    { return "" }
+func readBootPhase() string { return "" }
 func platform() {
 	s.Demo = true
 	s.Status = "Simulation locale"

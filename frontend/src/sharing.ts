@@ -47,6 +47,12 @@ export function diagnostic(s: State) {
     online: s.Online,
     connection: s.ServerOrigin || "external",
     sessions: s.SDKStarts,
+    startup: {
+      acceleratedConfigured: s.BootAdaptive,
+      preparation: s.BootPhase || undefined,
+      firstSdkMs: s.FirstSDKMillis || undefined,
+      firstBoardWriteMs: s.FirstBoardMillis || undefined,
+    },
     automaticScan: s.AutoScan,
     missing: s.Missing,
     towerMode: s.Config.TowerMode,

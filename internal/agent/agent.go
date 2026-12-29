@@ -109,6 +109,9 @@ type State struct {
 	LastLogin                     int64
 	SDKStarts                     int
 	FirstSDKMillis                int64
+	FirstBoardMillis              int64
+	BootAdaptive                  bool
+	BootPhase                     string
 	WindowsLevels                 map[string]Battery
 	WindowsBusy                   bool
 	WindowsError                  string
@@ -287,6 +290,7 @@ func Run() {
 		}
 	}
 	s.Integration = detectSystem()
+	s.BootAdaptive = s.Integration.Service && s.Integration.Adaptive
 	if s.Integration.Service {
 		s.Config.OpenRGBMode = "external"
 	}

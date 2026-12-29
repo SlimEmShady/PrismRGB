@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { Monitor } from "lucide-vue-next";
 import type { State, Config } from "./types";
-defineProps<{ st: State; c: Config; dirty: boolean }>();
+const props = defineProps<{ st: State; c: Config; dirty: boolean }>();
+const twoStage = computed(() =>
+  props.st.Integration.IT5711 || props.st.Devices?.some((d) => d.Split),
+);
 const emit = defineEmits<{ manage: [action: string] }>();
 </script>
 <template>
@@ -32,8 +36,20 @@ const emit = defineEmits<{ manage: [action: string] }>();
           <span>Première connexion depuis le lancement de PrismRGB</span> ·
           {{ Math.round(st.FirstSDKMillis / 100) / 10 }} s
         </p>
+        <p v-if="st.FirstBoardMillis > 0">
+          <span>Premier envoi à la carte mère</span> ·
+          {{ Math.round(st.FirstBoardMillis / 100) / 10 }} s
+        </p>
+        <p v-if="st.BootPhase === 'ready'">
+          Redémarrage du service confirmé avant la connexion.
+        </p>
         <template v-if="st.Integration.Start && st.Integration.Start !== 'Désactivé'">
-          <p>
+          <p v-if="twoStage">
+            Après stabilisation USB, PrismRGB redémarre une seule fois le service
+            qu’il vient de lancer avant d’appliquer les effets. Les autres clients
+            OpenRGB peuvent être brièvement déconnectés.
+          </p>
+          <p v-else>
             Le démarrage accéléré attend au moins 30 s après la connexion et
             vérifie la stabilité USB. Si les vérifications échouent, Windows
             conserve son démarrage différé.
@@ -44,7 +60,14 @@ const emit = defineEmits<{ manage: [action: string] }>();
           </p>
           <div class="actions">
             <button
-              v-if="!st.Integration.Adaptive"
+              v-if="twoStage && !st.Integration.Guarded"
+              :disabled="st.Demo || st.Integration.Busy || dirty"
+              @click="emit('manage', 'guarded')"
+            >
+              Activer le démarrage en deux temps
+            </button>
+            <button
+              v-else-if="!twoStage && !st.Integration.Adaptive"
               :disabled="st.Demo || st.Integration.Busy || dirty"
               @click="emit('manage', 'adaptive')"
             >

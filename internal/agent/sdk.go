@@ -126,6 +126,7 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 	if mouseCount > 1 {
 		s.MouseStatus = "Plusieurs G502 détectées · pilotage suspendu"
 	}
+	holdBoards := s.BootPhase == "failed"
 	s.Online = true
 	s.WaitingSDK = false
 	if s.SDKStarts == 0 {
@@ -201,7 +202,7 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 			return nil
 		case q := <-resize:
 			for i, d := range devices {
-				if !d.G502 && d.ID == q.ID && q.Zone >= 0 && q.Zone < len(d.Zones) {
+				if !(holdBoards && isBoard(d)) && !d.G502 && d.ID == q.ID && q.Zone >= 0 && q.Zone < len(d.Zones) {
 					z := d.Zones[q.Zone]
 					if q.Size >= z.Min && q.Size <= z.Max && q.Size <= 4096 {
 						c.send(i, 1000, append(word(q.Zone), word(q.Size)...))
@@ -354,6 +355,9 @@ func (c sdk) runWithDiscovery(settle bool, search func() bool) error {
 			f := &outputs[i]
 			b := f.frame
 			d := devices[i]
+			if holdBoards && isBoard(d) {
+				continue
+			}
 			// Never send SDK colours or mode changes to a G502 X PLUS, even at wake.
 			if d.G502 {
 				if mouseCount == 1 {
@@ -484,6 +488,16 @@ func sdkRetry(connected, refreshed, waitingForService bool, elapsed time.Duratio
 	return 3 * time.Second
 }
 
+func preparingSDK() bool {
+	phase := readBootPhase()
+	mu.Lock()
+	if phase != "" || s.BootPhase == "waiting" || s.BootPhase == "failed" {
+		s.BootPhase = phase
+	}
+	mu.Unlock()
+	return phase == "waiting"
+}
+
 func engine() {
 	for {
 		mu.Lock()
@@ -492,8 +506,19 @@ func engine() {
 		if demo {
 			return
 		}
+		// Check again after dialing: the task may have started OpenRGB
+		// while DialTimeout was waiting. Never send a packet to the warm-up SDK.
+		if preparingSDK() {
+			time.Sleep(time.Second)
+			continue
+		}
 		conn, e := net.DialTimeout("tcp", endpoint, time.Second)
 		if e == nil {
+			if preparingSDK() {
+				conn.Close()
+				time.Sleep(time.Second)
+				continue
+			}
 			mu.Lock()
 			settle := s.SDKStarts == 0 || s.ScanResult == "Relecture du matériel…"
 			mu.Unlock()
