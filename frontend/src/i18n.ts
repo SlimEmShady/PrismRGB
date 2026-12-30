@@ -37,6 +37,10 @@ const english: Record<string, string> = {
   "Quitter PrismRGB": "Quit PrismRGB",
   "OpenRGB est absent. Installe-le avec WinGet depuis les réglages.": "OpenRGB is not installed. Install it with WinGet in Settings.",
   "Agent inaccessible": "Agent unavailable",
+  "Connexion à l’agent interrompue. Nouvelle tentative automatique…":
+    "Lost connection to the agent. Retrying automatically…",
+  "L’agent ne répond plus. Ferme cette fenêtre et rouvre PrismRGB depuis le menu Démarrer.":
+    "The agent is unavailable. Close this window and reopen PrismRGB from the Start menu.",
   "Enregistré": "Saved",
   "Demande envoyée": "Request sent",
   "Disposition invalide": "Invalid layout",

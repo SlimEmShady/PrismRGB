@@ -219,6 +219,7 @@ async function api(action: string, body?: unknown) {
   if (!r.ok) throw Error((await r.text()) || "Action indisponible");
   return r;
 }
+const missedPolls = ref(0);
 async function poll() {
   if (stopped.value) return;
   const savedBeforePoll = saveRevision;
@@ -228,6 +229,7 @@ async function poll() {
       location.reload();
       return;
     }
+    missedPolls.value = 0;
     st.value = next;
     if (
       !cfg.value ||
@@ -244,6 +246,7 @@ async function poll() {
     next.Devices?.forEach((d, i) => fit(d, i));
     if (msg.value === "Agent inaccessible") msg.value = "";
   } catch {
+    missedPolls.value++;
     msg.value = "Agent inaccessible";
   }
   setTimeout(poll, 1200);
@@ -487,7 +490,14 @@ poll();
     Agent arrêté. Tu peux fermer cet onglet.
   </div>
   <div v-else-if="st && cfg" v-localize="language" @input="onInput" @change="edit">
-    <header>
+    <div v-if="missedPolls >= 2" class="banner agent-offline" role="alert">
+      {{
+        missedPolls < 8
+          ? "Connexion à l’agent interrompue. Nouvelle tentative automatique…"
+          : "L’agent ne répond plus. Ferme cette fenêtre et rouvre PrismRGB depuis le menu Démarrer."
+      }}
+    </div>
+    <header :inert="missedPolls >= 2">
       <div class="wrap row">
         <strong class="brand"
           ><svg viewBox="0 0 36 32" width="36">
@@ -532,7 +542,7 @@ poll();
         </div>
       </div>
     </header>
-    <main class="wrap">
+    <main class="wrap" :inert="missedPolls >= 2">
       <div class="row heading">
         <div>
           <small

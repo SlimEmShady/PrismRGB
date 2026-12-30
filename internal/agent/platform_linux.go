@@ -56,5 +56,6 @@ func openRGBRunning() (bool, error) { return false, nil }
 func dispatchSetup()               {}
 func detectSystem() Integration    { return Integration{} }
 func manageSystem(a string) string { return "Simulation" }
+func attachDesktop()               {}
 func closeUI()                     {}
 func installedRGB() string         { return "" }

@@ -9,10 +9,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"prism/installer"
+	"prism/internal/companion"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 const servicePath = `SYSTEM\CurrentControlSet\Services\OpenRGB`
@@ -285,7 +287,7 @@ func dispatchSetup() {
 }
 
 var uiLock sync.Mutex
-var uiChild *exec.Cmd
+var uiChild *os.Process
 var uiStopping bool
 
 func closeUI() {
@@ -293,11 +295,35 @@ func closeUI() {
 	defer uiLock.Unlock()
 	uiStopping = true
 	if uiChild != nil {
-		_ = uiChild.Process.Kill()
+		_ = uiChild.Kill()
 	}
+}
+
+// After recovery the same WebView stays open, reloads the new instance
+// and is still closed normally by Quit, Restart and the installer.
+func attachDesktop() {
+	p := companion.Parent("PrismRGB-UI.exe")
+	if p == nil {
+		return
+	}
+	uiLock.Lock()
+	uiChild = p
+	uiLock.Unlock()
+	go func() {
+		_, _ = p.Wait()
+		uiLock.Lock()
+		if uiChild == p {
+			uiChild = nil
+		}
+		uiLock.Unlock()
+	}()
 }
 func browser() {
 	uiLock.Lock()
+	if uiStopping {
+		uiLock.Unlock()
+		return
+	}
 	if uiChild != nil {
 		uiLock.Unlock()
 		u("ShowWindow").Call(findUI(), 9)
@@ -308,7 +334,7 @@ func browser() {
 	cmd := exec.Command(filepath.Join(filepath.Dir(exe), "PrismRGB-UI.exe"))
 	e := cmd.Start()
 	if e == nil {
-		uiChild = cmd
+		uiChild = cmd.Process
 	}
 	uiLock.Unlock()
 	if e == nil {
@@ -321,10 +347,10 @@ func browser() {
 		uiLock.Unlock()
 	}
 	if e != nil {
-		shell.NewProc("ShellExecuteW").Call(0, 0, ptr(wide(site)), 0, 0, 1)
+		shell.NewProc("ShellExecuteW").Call(0, 0, uintptr(unsafe.Pointer(wide(site))), 0, 0, 1)
 	}
 }
 func findUI() uintptr {
-	h, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("FindWindowW").Call(0, ptr(wide("PrismRGB")))
+	h, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("FindWindowW").Call(0, uintptr(unsafe.Pointer(wide("PrismRGB"))))
 	return h
 }
