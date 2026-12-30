@@ -1,3 +1,10 @@
+# PrismRGB 1.5.1
+
+- PrismRGB gère séparément l’extinction des écrans, le verrouillage de Windows et la mise en veille.
+- Si l’agent s’arrête avec une erreur pendant que la fenêtre de bureau est ouverte, celle-ci tente de le relancer avec le profil enregistré, sans redémarrer OpenRGB. Une seule tentative est autorisée par période de cinq minutes.
+- En cas de perte de connexion, la fenêtre affiche un avertissement et désactive temporairement les commandes. Elles redeviennent disponibles dès la reconnexion.
+- Un nouveau journal local (session.log) conserve les événements récents pour faciliter le diagnostic des arrêts inattendus.
+
 # PrismRGB 1.5.0
 
 - Réouverture automatique de PrismRGB après une mise à jour depuis l’application.

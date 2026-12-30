@@ -362,8 +362,8 @@ try {
               Version: "1.6.0",
               Body: "### English\n- Keyboard wake\n### Français\n- Réveil du clavier",
             },
-            { Version: "1.5.2", Body: "- <img src=x>" },
-            { Version: "1.5.1", Body: "" },
+            { Version: "1.5.3", Body: "- <img src=x>" },
+            { Version: "1.5.2", Body: "" },
           ],
         },
       });
