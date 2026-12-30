@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const version = "1.5.1"
+const version = "2.0.0"
 
 func restart() error {
 	path, e := os.Executable()
@@ -55,8 +55,12 @@ func local(action string, dst any) error {
 	return nil
 }
 func newer(a, b string) bool {
+	// Preview installations can upgrade to the stable build of the same
+	// version. GitHub offers must still pass the strict stable tag check.
+	baseA, _, preA := strings.Cut(a, "-beta.")
+	baseB, _, preB := strings.Cut(b, "-beta.")
 	var values [2]int
-	for j, v := range []string{a, b} {
+	for j, v := range []string{baseA, baseB} {
 		parts := strings.Split(v, ".")
 		if len(parts) != 3 {
 			return false
@@ -69,7 +73,7 @@ func newer(a, b string) bool {
 			values[j] = values[j]*1000 + x
 		}
 	}
-	return values[0] > values[1]
+	return values[0] > values[1] || values[0] == values[1] && preB && !preA
 }
 func verify(path string) (string, error) {
 	info, e := buildinfo.ReadFile(path)

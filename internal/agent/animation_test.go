@@ -28,7 +28,7 @@ func TestAnimatedReadback(t *testing.T) {
 	s = State{Config: Config{TowerMode: "full", On: true, FPS: 60, Profiles: []Style{{Effect: "Vague", Speed: 70, Light: 100, Sat: 100, Palette: []string{"#ff0000", "#0000ff"}}}, Maps: map[string]Mapping{d.ID: m}}}
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() { z.Close(); a.Close(); <-done }()
 	z.SetReadDeadline(time.Now().Add(9 * time.Second))
 	reads, writes, after := 0, 0, 0
@@ -44,13 +44,13 @@ func TestAnimatedReadback(t *testing.T) {
 		switch le.Uint32(h[8:]) {
 		case 50:
 		case 0:
-			sdk{z}.send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
 			reads++
 			if reads == 4 {
 				data[len(data)-8] ^= 0xff
 			}
-			sdk{z}.send(0, 1, data)
+			newSDK(z).Send(0, 1, data)
 		case 1050:
 			if len(b) != 14 || bytes.Equal(b[6:], make([]byte, 8)) {
 				t.Fatal("black or malformed frame")
@@ -103,12 +103,12 @@ func TestExplicitDirect(t *testing.T) {
 	defer z.Close()
 	z.SetDeadline(time.Now().Add(time.Second))
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.takeDirect(4, d) }()
+	go func() { done <- newSDK(a).takeDirect(4, d) }()
 	h := make([]byte, 20)
 	if _, e := io.ReadFull(z, h); e != nil || le.Uint32(h[8:]) != 1 || le.Uint32(h[4:]) != 4 {
 		t.Fatal(e, h)
 	}
-	if e := (sdk{z}).send(4, 1, data); e != nil {
+	if e := newSDK(z).Send(4, 1, data); e != nil {
 		t.Fatal(e)
 	}
 	if _, e := io.ReadFull(z, h[:16]); e != nil || le.Uint32(h[8:]) != 1101 || le.Uint32(h[4:]) != 4 {

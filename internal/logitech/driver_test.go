@@ -1,8 +1,9 @@
-package agent
+package logitech
 
 import (
 	"bytes"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -129,7 +130,7 @@ func TestHIDMouse(t *testing.T) {
 				t.Fatal(f, op, a)
 				return nil
 			}
-			l := &mouseLink{q: q}
+			l := &Link{q: q}
 			frame := testMouseFrame()
 			var err error
 			if test == "resume" {
@@ -150,8 +151,8 @@ func TestHIDMouse(t *testing.T) {
 					}
 				}
 			}
-			l.release()
-			l.release()
+			l.Release()
+			l.Release()
 			ok := test == "resume" || test == "ok" || test == "retry"
 			if (err == nil) != ok || claim != release || claim > 1 {
 				t.Fatal(err, claim, release)
@@ -169,31 +170,32 @@ func TestHIDMouse(t *testing.T) {
 	}
 }
 
-func testMouseFrame() mouseFrame {
-	b := append(word(38), 8, 0)
+func testMouseFrame() Frame {
+	b := append([]byte{38, 0, 0, 0}, 8, 0)
 	for i := 1; i <= 8; i++ {
 		b = append(b, byte(i), 2, 3, 0)
 	}
-	return mouseFrame(b)
+	return Frame(b)
 }
 func TestMouseWorkerRelease(t *testing.T) {
+	var hidAccess sync.Mutex
 	n := 0
 	var status string
-	d := mouseDriver{report: func(msg string) { status = msg }, open: func(func() bool) (*mouseLink, error) { n++; return nil, fmt.Errorf("offline") }}
+	d := Driver{access: &hidAccess, report: func(msg string) { status = msg }, open: func(func() bool) (*Link, error) { n++; return nil, fmt.Errorf("offline") }}
 	frame := testMouseFrame()
-	d.submit(frame[:])
+	d.Submit(frame[:])
 	d.step(time.Now())
 	d.step(time.Now())
 	if n != 1 || status != "offline" {
 		t.Fatal(n, status)
 	}
-	d.submit(nil)
+	d.Submit(nil)
 	d.step(time.Now())
 	if !d.retry.IsZero() {
 		t.Fatal("retry")
 	}
 	var closed, released, frames int
-	d.link = &mouseLink{claimed: true, zone: 4, pixels: 5, profile: []byte{0, 2}, close: func() { closed++ }, q: func(f, op byte, a ...byte) []byte {
+	d.link = &Link{claimed: true, zone: 4, pixels: 5, profile: []byte{0, 2}, close: func() { closed++ }, q: func(f, op byte, a ...byte) []byte {
 		if f == 4 && op == 5 && a[1] == 0 {
 			released++
 		} else if f == 5 && op == 7 {
@@ -203,12 +205,12 @@ func TestMouseWorkerRelease(t *testing.T) {
 		}
 		return []byte{1}
 	}}
-	d.submit(frame[:])
+	d.Submit(frame[:])
 	d.last = d.latest.Load()
 	d.verify = time.Now().Add(time.Minute)
 	d.step(time.Now())
 	frame[6]++
-	d.submit(frame[:])
+	d.Submit(frame[:])
 	hidAccess.Lock()
 	d.tick(time.Now())
 	hidAccess.Unlock()
@@ -217,10 +219,44 @@ func TestMouseWorkerRelease(t *testing.T) {
 	}
 	d.tick(time.Now())
 	d.tick(time.Now())
-	d.submit(nil)
+	d.Submit(nil)
 	d.tick(time.Now())
 	d.tick(time.Now())
 	if closed != 1 || released != 1 || frames != 1 {
 		t.Fatal(closed, released, frames)
+	}
+}
+
+func TestWakeResendsUnchangedColor(t *testing.T) {
+	count := 0
+	link := &Link{claimed: true, mode: 2, zone: 3, pixels: 4, profile: []byte{0, 2}}
+	link.q = func(f, op byte, a ...byte) []byte {
+		switch {
+		case f == 2 && op == 2:
+			return []byte{1}
+		case f == 2 && op == 4:
+			return []byte{0, 2}
+		case f == 3 && op == 5 && a[0] == 0:
+			return []byte{0, 3}
+		case f == 4 && op == 1:
+			return []byte{0}
+		case f == 4 && op == 7:
+			count++
+			return []byte{0}
+		default:
+			t.Fatalf("unexpected command %d %d", f, op)
+			return nil
+		}
+	}
+	now := time.Now()
+	d := Driver{access: new(sync.Mutex), report: func(string) {}, link: link, retry: now.Add(15 * time.Second), verify: now.Add(10 * time.Second)}
+	frame := testMouseFrame()
+	d.Submit(frame[:])
+	d.last = d.latest.Load()
+	d.wake.Store(true)
+	d.step(now)
+	d.step(now.Add(time.Millisecond * 100))
+	if count != 1 {
+		t.Fatal(count)
 	}
 }

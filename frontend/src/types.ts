@@ -83,6 +83,8 @@ export type Config = {
   Maps: Record<string, Mapping>;
 };
 export type State = {
+  Change: number;
+  Usage?: { CPU: number; WorkingSet: number };
   ReleaseStatus: string;
   ReleaseBusy: boolean;
   ReleaseVersion: string;

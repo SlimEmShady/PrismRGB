@@ -1,73 +1,74 @@
 package agent
 
-import (
-	"math"
-	"strconv"
-)
+import "prism/internal/lighting"
 
-func render(d Device, m Mapping, p Style, amount, t float64) []byte {
-	b := make([]byte, 6+d.Count*4)
-	le.PutUint32(b, uint32(len(b)))
-	le.PutUint16(b[4:], uint16(d.Count))
-	if amount == 0 {
-		return b
+// A renderer belongs to exactly one device in one immutable SDK inventory.
+// Inventory changes create new renderers, including changes in physical LED order.
+type renderer struct {
+	plan                 lighting.Plan
+	mapping              Mapping
+	angle                int
+	palette              [12]string
+	buffers              [2][]byte
+	still                []byte
+	stillAmount          float64
+	stillEffect          string
+	stillLight, stillSat int
+}
+
+func (r *renderer) prepare(d Device, m Mapping, p Style) {
+	var palette [12]string
+	copy(palette[:], p.Palette)
+	if r.buffers[0] != nil && r.mapping == m && r.angle == p.Angle && r.palette == palette {
+		return
 	}
-	colors := make([][3]float64, len(p.Palette))
-	for i, v := range p.Palette {
-		x, _ := strconv.ParseUint(v[1:], 16, 24)
-		colors[i] = [3]float64{float64(x >> 16), float64(x >> 8 & 255), float64(x & 255)}
-	}
-	light := amount * float64(p.Light) / 100
-	switch p.Effect {
-	case "Respiration":
-		light *= .55 + .45*math.Cos(t*2*math.Pi)
-		t = 0
-	case "Dégradé", "Fixe":
-		t = 0
-	}
-	a := float64(p.Angle) * math.Pi / 180
-	r := float64(m.Rotation) * math.Pi / 180
-	origin := .5 + (float64(m.X-50)*math.Cos(a)+float64(m.Y-50)*.625*math.Sin(a))/100 + t
+	r.mapping, r.angle, r.palette = m, p.Angle, palette
 	h := float64(m.Height) * .625
 	if h == 0 {
 		h = float64(m.Width) * ratio(shape(d))
 	}
-	sin, cos := math.Sincos(a - r)
-	for i, pt := range d.Points {
-		pt = project(d, m, i, pt)
-		x := pt[0]
-		if m.Reverse {
-			x = -x
-		}
-		u := origin + (float64(m.Width)*x*cos+h*pt[1]*sin)/100
-		if p.Effect == "Fixe" {
-			u = 0
-		}
-		u = math.Abs(math.Mod(math.Abs(u), 2) - 1)
-		u = 1 - u
-		if p.Effect == "Vague" {
-			u = u * u * (3 - 2*u)
-		}
-		u *= float64(len(colors) - 1)
-		lo := int(u)
-		hi := min(lo+1, len(colors)-1)
-		k := u - float64(lo)
-		var rgb [3]float64
-		for j := range rgb {
-			rgb[j] = colors[lo][j]*(1-k) + colors[hi][j]*k
-		}
-		gray := .299*rgb[0] + .587*rgb[1] + .114*rgb[2]
-		lift := 0.
-		if m.Floor > 0 && gray > 0 {
-			if gray < 255 {
-				lift = math.Max(0, (2.55*float64(m.Floor)-gray)/(255-gray))
-			}
-		}
-		for j, v := range rgb {
-			b[6+4*i+j] = byte(math.Round(((gray+(v-gray)*float64(p.Sat)/100)*(1-lift) + 255*lift) * light))
+	layout := lighting.Layout{X: m.X, Y: m.Y, Width: m.Width, Height: h, Rotation: m.Rotation, Floor: m.Floor, Reverse: m.Reverse}
+	r.plan = lighting.Compile(p, layout, len(d.Points), func(i int) [2]float64 {
+		return project(d, m, i, d.Points[i])
+	})
+	if r.buffers[0] == nil {
+		size := 6 + d.Count*4
+		storage := make([]byte, 2*size)
+		r.buffers = [2][]byte{storage[:size:size], storage[size:]}
+		for _, b := range r.buffers {
+			le.PutUint32(b, uint32(size))
+			le.PutUint16(b[4:], uint16(d.Count))
 		}
 	}
+	r.still = nil
+}
+
+// The last transmitted frame remains valid even when a write was skipped.
+// Toggling buffers on every render would overwrite it after two identical frames.
+func (r *renderer) draw(d Device, m Mapping, p Style, amount, t float64, previous []byte) []byte {
+	r.prepare(d, m, p)
+	b := r.buffers[0]
+	if len(previous) > 0 && &previous[0] == &b[0] {
+		b = r.buffers[1]
+	}
+	r.plan.Paint(b[6:], p, amount, t)
 	return b
+}
+
+func (r *renderer) freeze(d Device, p Style, amount float64, b []byte) {
+	if r.still == nil || r.stillAmount != amount || r.stillEffect != p.Effect || r.stillLight != p.Light || r.stillSat != p.Sat {
+		if r.still == nil {
+			r.still = make([]byte, len(b))
+		}
+		r.plan.Paint(r.still[6:], p, amount, 0)
+		r.stillAmount, r.stillEffect, r.stillLight, r.stillSat = amount, p.Effect, p.Light, p.Sat
+	}
+	copyAccents(d, b, r.still)
+}
+
+func render(d Device, m Mapping, p Style, amount, t float64) []byte {
+	var r renderer
+	return r.draw(d, m, p, amount, t, nil)
 }
 
 func isBlack(b []byte) bool {

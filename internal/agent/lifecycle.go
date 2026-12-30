@@ -30,6 +30,7 @@ func manage(a string) {
 	}
 	mu.Lock()
 	s.Integration.Busy = true
+	changed()
 	s.Integration.Result = "Opération en cours…"
 	mu.Unlock()
 	status := manageSystem(a)
@@ -43,6 +44,7 @@ func manage(a string) {
 		s.WaitingSDK = false
 	}
 	managing.Store(false)
+	changed()
 	mu.Unlock()
 	if a == "install" && result.Installed && !result.Service {
 		go connectLocal(false)
@@ -122,4 +124,26 @@ func policyFailure(code int) error {
 		return fmt.Errorf("Impossible de restaurer le démarrage du service (53).")
 	}
 	return fmt.Errorf("Le script de configuration a échoué avant confirmation du démarrage.")
+}
+
+// Keep the first pre-preview configuration even if the installer is rerun.
+func backupBeforePreview(dir string) error {
+	if !strings.Contains(version, "-beta.") {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, "config.pre-v2.json")
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	if err := backup(path, b, 0600); err != nil {
+		return err
+	}
+	return nil
 }

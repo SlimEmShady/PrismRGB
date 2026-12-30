@@ -3,6 +3,8 @@ package agent
 import (
 	"fmt"
 	"strings"
+
+	"prism/internal/logitech"
 )
 
 type reader []byte
@@ -28,7 +30,7 @@ func parse(r reader) (d Device, err error) {
 	loc := r.str()
 	d.ID = id(d.Name + serial + loc)
 	d.Shape = shape(d)
-	d.G502 = d.Kind == 6 && g502Name(d.Name)
+	d.G502 = d.Kind == 6 && logitech.IsG502(d.Name)
 	modes := r.short()
 	d.Modes = modes
 	d.activeMode = r.u()

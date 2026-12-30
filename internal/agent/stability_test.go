@@ -122,7 +122,7 @@ func exerciseBoard(t *testing.T, fixed, freeze, failed bool) {
 	s.Locked = false
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() {
 		z.Close()
 		a.Close()
@@ -153,10 +153,10 @@ func exerciseBoard(t *testing.T, fixed, freeze, failed bool) {
 		}
 		switch le.Uint32(h[8:]) {
 		case 0:
-			sdk{z}.send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
 			reads++
-			sdk{z}.send(0, 1, data)
+			newSDK(z).Send(0, 1, data)
 		case 1100:
 			modes++
 		case 1050:

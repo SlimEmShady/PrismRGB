@@ -1,3 +1,11 @@
+# PrismRGB 2.0.0
+
+- Moteur d’éclairage réorganisé autour de palettes et positions LED compilées, avec réutilisation des buffers de rendu.
+- Transport OpenRGB, pilotage HID++ de la G502 et suivi des entrées Windows isolés pour faciliter la maintenance et limiter les blocages entre périphériques.
+- Reconnexion et réveil des périphériques renforcés, avec couverture de tests répétant les cycles de veille et de reconnexion.
+- Interface Vue découpée en composants dédiés, avec aperçu masqué mis en pause et synchronisation de l’état améliorée.
+- Affichage à la demande du CPU et de la mémoire utilisés par l’agent Windows.
+
 # PrismRGB 1.5.1
 
 - PrismRGB gère séparément l’extinction des écrans, le verrouillage de Windows et la mise en veille.

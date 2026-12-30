@@ -75,7 +75,9 @@ func recordBoard(d Device, b []byte, split, native bool) {
 // The integrated accents use a fixed sample of the current effect. Compute it
 // from the current brightness so off, lock, fade and profile changes still apply.
 func freezeAccents(d Device, m Mapping, p Style, amount float64, frame []byte) {
-	still := render(d, m, p, amount, 0)
+	copyAccents(d, frame, render(d, m, p, amount, 0))
+}
+func copyAccents(d Device, frame, still []byte) {
 	pos := 6
 	for _, z := range d.Zones {
 		end := pos + 4*z.Count
@@ -108,7 +110,7 @@ func (c sdk) writeZones(index int, d Device, frame, prev []byte, force bool) err
 			le.PutUint32(packet[4:], uint32(zone))
 			le.PutUint16(packet[8:], uint16(z.Count))
 			copy(packet[10:], frame[from:offset])
-			if e := c.send(index, 1051, packet); e != nil {
+			if e := c.Send(index, 1051, packet); e != nil {
 				return e
 			}
 		}
@@ -168,7 +170,7 @@ func compareBoard(current Device, b []byte, native bool) string {
 	return "Couleurs confirmées dans OpenRGB"
 }
 func (c sdk) verifyBoard(i int, d Device, b []byte, native bool, v *boardCheck, now time.Time) error {
-	data, e := c.ask(i, 1, word(0))
+	data, e := c.Ask(i, 1, word(0))
 	if e != nil {
 		return e
 	}
@@ -229,7 +231,7 @@ func blueFrame(count int) []byte {
 // Re-read on takeover: the user may have changed OpenRGB while the board
 // was disabled. Never switch modes when Direct is already active.
 func (c sdk) takeDirect(index int, expected Device) error {
-	data, e := c.ask(index, 1, word(0))
+	data, e := c.Ask(index, 1, word(0))
 	if e != nil {
 		return e
 	}
@@ -244,10 +246,10 @@ func (c sdk) takeDirect(index int, expected Device) error {
 	if current.activeName != "direct" {
 		if len(current.directMode) > 0 {
 			entry = "explicit"
-			e = c.send(index, 1101, current.directMode)
+			e = c.Send(index, 1101, current.directMode)
 		} else {
 			entry = "custom"
-			e = c.send(index, 1100, nil)
+			e = c.Send(index, 1100, nil)
 		}
 	}
 	if e != nil {
@@ -289,7 +291,7 @@ func uniformColour(b []byte) []byte {
 // Reapply the volatile Direct mode once even if the SDK already reports it.
 // Preload a nonblack colour first when Direct is already selected. Never save.
 func (c sdk) primeBoard(index int, d Device, frame []byte) (string, error) {
-	data, e := c.ask(index, 1, word(0))
+	data, e := c.Ask(index, 1, word(0))
 	if e != nil {
 		return "", e
 	}
@@ -301,25 +303,25 @@ func (c sdk) primeBoard(index int, d Device, frame []byte) (string, error) {
 		return "", fmt.Errorf("Initialisation de la carte interrompue")
 	}
 	if current.activeName == "direct" {
-		if e = c.send(index, 1050, frame); e != nil {
+		if e = c.Send(index, 1050, frame); e != nil {
 			return "", e
 		}
 		if len(current.directMode) == 0 {
 			return "colour", nil
 		}
-		return "renewed", c.send(index, 1101, current.directMode)
+		return "renewed", c.Send(index, 1101, current.directMode)
 	}
 	result := "selected"
 	if len(current.directMode) > 0 {
-		e = c.send(index, 1101, current.directMode)
+		e = c.Send(index, 1101, current.directMode)
 	} else {
 		result = "custom"
-		e = c.send(index, 1100, nil)
+		e = c.Send(index, 1100, nil)
 	}
 	if e != nil {
 		return "", e
 	}
-	return result, c.send(index, 1050, frame)
+	return result, c.Send(index, 1050, frame)
 }
 func setPrime(id, result string, until time.Time) {
 	mu.Lock()

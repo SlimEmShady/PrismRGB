@@ -90,7 +90,7 @@ func TestSDK(t *testing.T) {
 		z.Write(append(h, word(2)...))
 	}()
 	z.SetDeadline(time.Now().Add(time.Second))
-	n, e := sdk{a}.count()
+	n, e := newSDK(a).Count()
 	if n != 2 || e != nil {
 		t.Fatal(n, e)
 	}
@@ -158,7 +158,7 @@ func TestRestore(t *testing.T) {
 	s.Until = time.Now().UnixMilli() + 350
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() {
 		a.Close()
 		z.Close()
@@ -181,9 +181,9 @@ func TestRestore(t *testing.T) {
 		k := int(le.Uint32(h[8:]))
 		switch k {
 		case 0:
-			sdk{z}.send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
-			sdk{z}.send(0, 1, fixture())
+			newSDK(z).Send(0, 1, fixture())
 		case 1050:
 			if b[6] == 0 && b[7] == 100 && b[8] == 160 && b[10] == 0 {
 				sawProbe = true

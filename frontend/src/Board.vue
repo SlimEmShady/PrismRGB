@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from "vue";
+import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import type { Device, Mapping, Profile } from "./types";
 const props = defineProps<{
   anchors: Record<string, [number, number]>;
@@ -38,22 +38,24 @@ const background = computed(() => {
 });
 let painted = "";
 function paint(now: number) {
-  handle = requestAnimationFrame(paint);
-  if (now - last < 33) return;
-  const p = props.profile,
-    ctx = canvas.value?.getContext("2d");
-  if (!ctx) return;
+  handle = 0;
+  if (document.hidden || !visible) return;
+  const p = props.profile;
   const animated =
     props.on &&
     p.Speed > 0 &&
     (p.Effect === "Vague" || p.Effect === "Respiration");
+  if (animated) schedule();
+  if (now - last < 33 && painted === background.value) return;
+  const ctx = canvas.value?.getContext("2d");
+  if (!ctx) return;
   if (!animated && painted === background.value) return;
   painted = background.value;
   if (!last) {
     tick = props.phase;
     anchor = props.phase;
   }
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
   tick += (dt * p.Speed) / 200;
   if (anchor !== props.phase) {
     tick += (mod(props.phase - tick + 1, 2) - 1) * 0.32;
@@ -100,8 +102,33 @@ function paint(now: number) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1280, 800);
 }
-onMounted(() => (handle = requestAnimationFrame(paint)));
-onUnmounted(() => cancelAnimationFrame(handle));
+let visible = true;
+let observer: IntersectionObserver | undefined;
+function schedule() {
+  if (!handle && visible && !document.hidden)
+    handle = requestAnimationFrame(paint);
+}
+function resume() {
+  cancelAnimationFrame(handle);
+  handle = last = 0;
+  painted = "";
+  schedule();
+}
+watch(background, schedule);
+onMounted(() => {
+  document.addEventListener("visibilitychange", resume);
+  observer = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    resume();
+  });
+  if (canvas.value) observer.observe(canvas.value);
+  schedule();
+});
+onUnmounted(() => {
+  observer?.disconnect();
+  document.removeEventListener("visibilitychange", resume);
+  cancelAnimationFrame(handle);
+});
 function drag(e: PointerEvent, d: Device, resize = false) {
   e.preventDefault();
   emit("pick", d.ID);

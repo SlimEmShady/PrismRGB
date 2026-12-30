@@ -67,7 +67,7 @@ func (c sdk) inventory(n int) ([]Device, error) {
 	devices := make([]Device, n)
 	seen := map[string]int{}
 	for i := range devices {
-		b, e := c.ask(i, 1, word(0))
+		b, e := c.Ask(i, 1, word(0))
 		if e != nil {
 			return nil, e
 		}
@@ -95,7 +95,7 @@ func boardStyle(p Style, hold bool) Style {
 func (c sdk) confirmInventory(previous []Device, interval time.Duration) ([]Device, error) {
 	for i := 0; i < 5; i++ {
 		time.Sleep(interval)
-		n, e := c.count()
+		n, e := c.Count()
 		if e != nil {
 			return nil, e
 		}

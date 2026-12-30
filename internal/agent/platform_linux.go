@@ -59,3 +59,5 @@ func manageSystem(a string) string { return "Simulation" }
 func attachDesktop()               {}
 func closeUI()                     {}
 func installedRGB() string         { return "" }
+
+func agentUsage() *processUsage { return nil }

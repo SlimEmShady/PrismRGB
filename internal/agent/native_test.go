@@ -44,7 +44,7 @@ func TestNativeOneWrite(t *testing.T) {
 	s = State{Config: Config{BoardFixed: true, On: true, FPS: 24, Profiles: []Style{{Effect: "Vague", Speed: 45, Light: 100, Sat: 100, Palette: []string{"#123456", "#abcdef"}}}, Maps: map[string]Mapping{d.ID: m}}}
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() {
 		z.Close()
 		a.Close()
@@ -69,13 +69,13 @@ func TestNativeOneWrite(t *testing.T) {
 		switch le.Uint32(h[8:]) {
 		case 50:
 		case 0:
-			sdk{z}.send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
 			reads++
 			if reads == 3 {
 				data[color] = 0xFF
 			}
-			sdk{z}.send(0, 1, data)
+			newSDK(z).Send(0, 1, data)
 			if reads == 3 {
 				time.Sleep(100 * time.Millisecond)
 				mu.Lock()

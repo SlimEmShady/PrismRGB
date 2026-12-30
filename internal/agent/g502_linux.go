@@ -1,5 +1,9 @@
 package agent
 
-import "fmt"
+import (
+	"fmt"
 
-func openMouse(stopping func() bool) (*mouseLink, error) { return nil, fmt.Errorf("Simulation") }
+	"prism/internal/logitech"
+)
+
+func openMouse(stopping func() bool) (*logitech.Link, error) { return nil, fmt.Errorf("Simulation") }

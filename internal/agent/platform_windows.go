@@ -1,17 +1,18 @@
 package agent
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"prism/internal/companion"
 	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
 	"unsafe"
+
+	"prism/internal/companion"
+	"prism/internal/wininput"
 )
 
 var user = syscall.NewLazyDLL("user32.dll")
@@ -58,51 +59,8 @@ type trayIcon struct {
 var icon trayIcon
 var notify = shell.NewProc("Shell_NotifyIconW")
 
-type source struct {
-	key, name string
-	when      int64
-}
+var rawDevices = wininput.New()
 
-var sources = map[uintptr]source{}
-var raw = u("GetRawInputData")
-
-func input(lp uintptr) {
-	var h struct {
-		Kind, Size    uint32
-		Handle, Param uintptr
-	}
-	n := uint32(unsafe.Sizeof(h))
-	v, _, _ := raw.Call(lp, 0x10000005, uintptr(unsafe.Pointer(&h)), uintptr(unsafe.Pointer(&n)), uintptr(n))
-	if v != unsafe.Sizeof(h) || h.Kind > 1 {
-		return
-	}
-	now := time.Now().UnixMilli()
-	entry := sources[h.Handle]
-	if now-entry.when < 50 {
-		return
-	}
-	kind := []string{"Souris", "Clavier"}[h.Kind]
-	if entry.key == "" {
-		var buf [1024]uint16
-		length := uint32(len(buf))
-		u("GetRawInputDeviceInfoW").Call(h.Handle, 0x20000007, uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&length)))
-		path := syscall.UTF16ToString(buf[:])
-		if path == "" {
-			path = fmt.Sprint(h.Handle)
-		}
-		entry.key = id(kind + path)
-		parts := strings.Split(path, "#")
-		if len(parts) > 1 {
-			path = parts[1]
-		}
-		entry.name = kind + " • " + path + " • " + entry.key[:4]
-	}
-	entry.when = now
-	sources[h.Handle] = entry
-	activity(entry.key, entry.name)
-	activity(kind, kind)
-	activity("Tous", "Tous")
-}
 func wnd(hwnd, msg, w, l uintptr) uintptr {
 	if taskbarCreated != 0 && msg == taskbarCreated {
 		refreshLevels(true)
@@ -119,9 +77,9 @@ func wnd(hwnd, msg, w, l uintptr) uintptr {
 		refreshLevels(repair)
 		return 0
 	case 0xff:
-		input(l)
+		rawDevices.Input(l, id, activity)
 	case 0xfe:
-		delete(sources, l)
+		rawDevices.Remove(l)
 		scheduleRefresh()
 	case 0x2b1:
 		if w == 7 || w == 8 {

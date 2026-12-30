@@ -152,7 +152,7 @@ func deferLaunch(mode string) bool {
 func quit(reason string) {
 	companion.Log("quit " + reason)
 	if !s.Demo {
-		mouse.stop()
+		mouse.Stop()
 	}
 	closeUI()
 	removeIcons()

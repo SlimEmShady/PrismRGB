@@ -1,4 +1,4 @@
-package agent
+package logitech
 
 import (
 	"bytes"
@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func g502Name(name string) bool {
+func IsG502(name string) bool {
 	switch strings.Join(strings.Fields(strings.ToUpper(name)), "") {
 	case "G502XPLUS", "LOGITECHG502XPLUS", "LOGITECHGG502XPLUS":
 		return true
@@ -16,9 +16,9 @@ func g502Name(name string) bool {
 }
 
 // Logitech HID++ indices are resolved for each receiver connection.
-// Only mode queries 2 and 4 are used on 0x8100. No profile writes.
+// Mode 1 can be restored before LED control. Never write an onboard profile.
 type ledQuery func(feature, op byte, args ...byte) []byte
-type mouseLink struct {
+type Link struct {
 	q                          ledQuery
 	close                      func()
 	mode, zone, pixels, events byte
@@ -26,7 +26,7 @@ type mouseLink struct {
 	claimed                    bool
 }
 
-func (l *mouseLink) check() error {
+func (l *Link) check() error {
 	read := func(op byte, n int) []byte {
 		for i := 0; i < 3; i++ {
 			if v := l.q(l.mode, op); len(v) >= n {
@@ -70,7 +70,7 @@ func (l *mouseLink) check() error {
 	}
 	return nil
 }
-func (l *mouseLink) identify() error {
+func (l *Link) identify() error {
 	index := func(id uint16) byte {
 		b := l.q(0, 0, byte(id>>8), byte(id), 0)
 		if len(b) == 0 || b[0] >= 254 {
@@ -85,7 +85,7 @@ func (l *mouseLink) identify() error {
 	l.mode, l.zone, l.pixels = m, z, p
 	return l.check()
 }
-func (l *mouseLink) effects() (fixed, count byte, err error) {
+func (l *Link) effects() (fixed, count byte, err error) {
 	state := l.q(l.zone, 5, 0)
 	if len(state) < 3 {
 		return 0, 0, fmt.Errorf("État du contrôle LED indisponible")
@@ -126,7 +126,7 @@ func (l *mouseLink) effects() (fixed, count byte, err error) {
 	}
 	return 0, 0, fmt.Errorf("Effet fixe introuvable")
 }
-func (l *mouseLink) verifyLEDs() error {
+func (l *Link) verifyLEDs() error {
 	// Address 0 and 255 are reserved. Each page contains 112 bits.
 	var ids []byte
 	for page := 0; page < 3; page++ {
@@ -150,7 +150,7 @@ func (l *mouseLink) verifyLEDs() error {
 
 // Start the validated v2 sequence using the first rendered colour.
 // The effect and frame settings are volatile. Caller always releases the link.
-func (l *mouseLink) begin(frame *mouseFrame) error {
+func (l *Link) begin(frame *Frame) error {
 	if err := l.identify(); err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func (l *mouseLink) begin(frame *mouseFrame) error {
 	}
 	return l.check()
 }
-func (l *mouseLink) paint(frame *mouseFrame) error {
+func (l *Link) paint(frame *Frame) error {
 	if !l.claimed {
 		return fmt.Errorf("Contrôle des LED inactif")
 	}
@@ -204,7 +204,7 @@ func (l *mouseLink) paint(frame *mouseFrame) error {
 	}
 	return nil
 }
-func (l *mouseLink) release() bool {
+func (l *Link) Release() bool {
 	if l == nil {
 		return true
 	}
@@ -223,7 +223,7 @@ func (l *mouseLink) release() bool {
 // Called only after checking the onboard profile. Reading 0x8071 is
 // independent of the onboard profile: firmware can drop lighting ownership
 // while keeping the same profile. Never steal another controller's mode.
-func (l *mouseLink) resume(frame *mouseFrame) error {
+func (l *Link) resume(frame *Frame) error {
 	state := l.q(l.zone, 5, 0)
 	if len(state) < 2 {
 		return fmt.Errorf("État LED indisponible au réveil")
@@ -237,3 +237,6 @@ func (l *mouseLink) resume(frame *mouseFrame) error {
 	}
 	return l.begin(frame)
 }
+
+// NewLink connects the HID++ protocol to a platform-owned receiver.
+func NewLink(query ledQuery, close func()) *Link { return &Link{q: query, close: close} }

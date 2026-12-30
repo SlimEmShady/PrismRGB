@@ -3,10 +3,12 @@ package agent
 import (
 	"fmt"
 	"time"
+
+	"prism/internal/logitech"
 )
 
 // Called under hidAccess. Do not select by slot alone: keyboards can share a receiver.
-func openMouse(stopping func() bool) (*mouseLink, error) {
+func openMouse(stopping func() bool) (*logitech.Link, error) {
 	deadline := time.Now().Add(7 * time.Second)
 	for _, paths := range collections() {
 		if time.Now().After(deadline) || stopping() {
@@ -18,10 +20,10 @@ func openMouse(stopping func() bool) (*mouseLink, error) {
 			if stopping() || time.Now().After(deadline) {
 				break
 			}
-			if !g502Name(featureName(r.request, slot)) {
+			if !logitech.IsG502(featureName(r.request, slot)) {
 				continue
 			}
-			return &mouseLink{close: r.close, q: func(feature, op byte, args ...byte) []byte {
+			return logitech.NewLink(func(feature, op byte, args ...byte) []byte {
 				release := op == 5 && len(args) == 3 && args[1] == 0
 				if stopping() && !release {
 					return nil
@@ -29,7 +31,7 @@ func openMouse(stopping func() bool) (*mouseLink, error) {
 				time.Sleep(9 * time.Millisecond)
 				r.until = time.Now().Add(time.Second)
 				return r.request(slot, feature, op, args...)
-			}}, nil
+			}, r.close), nil
 		}
 		r.close()
 	}

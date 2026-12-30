@@ -79,7 +79,8 @@ func TestG915LockAndCadence(t *testing.T) {
 		t.Fatal(e)
 	}
 	old := s
-	wake := mouse.wake.Load()
+	oldMouse := mouse
+	mouse = newMouseDriver()
 	defer func() {
 		refreshMu.Lock()
 		if pending != nil {
@@ -87,7 +88,7 @@ func TestG915LockAndCadence(t *testing.T) {
 			pending = nil
 		}
 		refreshMu.Unlock()
-		mouse.wake.Store(wake)
+		mouse = oldMouse
 		s = old
 	}()
 	m := defaultMap(0)
@@ -98,7 +99,7 @@ func TestG915LockAndCadence(t *testing.T) {
 	s = State{Config: Config{Lock: true, On: true, FPS: 24, Profiles: []Style{{Effect: "Vague", Speed: 100, Light: 100, Sat: 100, Palette: []string{"#ff0000", "#0000ff"}}}, Maps: map[string]Mapping{d.ID: m}}}
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() { z.Close(); a.Close(); <-done }()
 	z.SetReadDeadline(time.Now().Add(4 * time.Second))
 	var first, last time.Time
@@ -115,9 +116,9 @@ func TestG915LockAndCadence(t *testing.T) {
 		}
 		switch le.Uint32(h[8:]) {
 		case 0:
-			sdk{z}.send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
-			sdk{z}.send(0, 1, fixture())
+			newSDK(z).Send(0, 1, fixture())
 		case 1050:
 			count++
 			if count == 1 {

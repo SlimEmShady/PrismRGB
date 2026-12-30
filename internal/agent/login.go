@@ -60,7 +60,11 @@ func startup(on bool) error {
 	}
 	return loginRegistry.ensure(path, on)
 }
+
+var lastLoginCheck time.Time
+
 func loginStatus() {
+	lastLoginCheck = time.Now()
 	path, _ := os.Executable()
 	want, e := loginCommand(path)
 	actual, err := loginRegistry.get()

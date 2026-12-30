@@ -46,7 +46,7 @@ func TestManualDirectSequence(t *testing.T) {
 	s = State{primeID: d.ID, Config: Config{TowerMode: "full", On: true, FPS: 60, Profiles: []Style{{Effect: "Vague", Speed: 67, Light: 100, Sat: 100, Palette: []string{"#ff0000", "#0000ff"}}}, Maps: map[string]Mapping{d.ID: m, k.ID: m}}}
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() { z.Close(); a.Close(); <-done }()
 	z.SetReadDeadline(time.Now().Add(6 * time.Second))
 	var first time.Time
@@ -64,7 +64,7 @@ func TestManualDirectSequence(t *testing.T) {
 		cmd := le.Uint32(h[8:])
 		if idx == 1 {
 			if cmd == 1 {
-				sdk{z}.send(1, 1, fixture())
+				newSDK(z).Send(1, 1, fixture())
 			} else if cmd == 1050 && writes == 1 {
 				other++
 			}
@@ -73,9 +73,9 @@ func TestManualDirectSequence(t *testing.T) {
 		switch cmd {
 		case 50:
 		case 0:
-			sdk{z}.send(0, 0, word(2))
+			newSDK(z).Send(0, 0, word(2))
 		case 1:
-			sdk{z}.send(0, 1, data)
+			newSDK(z).Send(0, 1, data)
 		case 1050:
 			writes++
 			if len(b) != 1026 || isBlack(b) {

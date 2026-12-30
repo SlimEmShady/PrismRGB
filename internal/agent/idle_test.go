@@ -12,14 +12,13 @@ import (
 // session unlocked, the WebView dormant and the real SDK render loop running.
 func TestDisplayIdleMouseWake(t *testing.T) {
 	old := s
-	oldWake := mouse.wake.Swap(false)
-	oldFrame := mouse.latest.Swap(nil)
+	oldMouse := mouse
+	mouse = newMouseDriver()
 	oldDiscovery := lastMouseDiscovery
 	oldRecovery, oldStable := triedRecovery, stableAfter
 	defer func() {
 		s = old
-		mouse.wake.Store(oldWake)
-		mouse.latest.Store(oldFrame)
+		mouse = oldMouse
 		lastMouseDiscovery = oldDiscovery
 		triedRecovery, stableAfter = oldRecovery, oldStable
 	}()
@@ -42,7 +41,7 @@ func TestDisplayIdleMouseWake(t *testing.T) {
 	}
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() {
 		z.Close()
 		a.Close()
@@ -68,11 +67,11 @@ func TestDisplayIdleMouseWake(t *testing.T) {
 		switch k {
 		case 50:
 		case 0:
-			if err := (sdk{z}).send(0, 0, word(len(reports))); err != nil {
+			if err := newSDK(z).Send(0, 0, word(len(reports))); err != nil {
 				t.Fatal(err)
 			}
 		case 1:
-			if err := (sdk{z}).send(i, 1, reports[i]); err != nil {
+			if err := newSDK(z).Send(i, 1, reports[i]); err != nil {
 				t.Fatal(err)
 			}
 		case 1100:
@@ -89,7 +88,7 @@ func TestDisplayIdleMouseWake(t *testing.T) {
 				}
 				return
 			}
-			f := mouse.latest.Load()
+			f := mouse.Latest()
 			if !isBlack(data) || f == nil || !isBlack(f[:]) {
 				t.Fatal("idle LEDs stayed on")
 			}
@@ -97,13 +96,13 @@ func TestDisplayIdleMouseWake(t *testing.T) {
 			activity("Souris", "Souris")
 			until := time.Now().Add(time.Second)
 			for time.Now().Before(until) {
-				f = mouse.latest.Load()
+				f = mouse.Latest()
 				if f != nil && !isBlack(f[:]) {
 					break
 				}
 				time.Sleep(time.Millisecond * 5)
 			}
-			if f == nil || isBlack(f[:]) || !mouse.wake.Load() {
+			if f == nil || isBlack(f[:]) || !mouse.WakePending() {
 				t.Fatal("mouse did not wake")
 			}
 			payload, err := stateSnapshot()

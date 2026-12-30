@@ -1,19 +1,21 @@
-## PrismRGB 1.5.1 · Windows x64
+## PrismRGB 2.0.0 · Windows x64
 
 ### English
 
-- PrismRGB handles display power changes separately from Windows lock and sleep events.
-- If the agent exits with an error while the desktop window is open, the window tries to restart it with your saved profile and leaves OpenRGB running. Recovery is limited to one attempt every five minutes.
-- If the connection drops, the window shows a warning and temporarily disables controls. They become available again when the connection returns.
-- A new local log (session.log) records recent events to help diagnose unexpected exits.
+- Reworked the lighting renderer around compiled palettes and LED positions, with reusable render buffers.
+- Separated OpenRGB transport, G502 HID++ lighting control and Windows input tracking to make device handling easier to maintain and isolate failures.
+- Improved device wake and reconnect handling, with repeated automated coverage for sleep and reconnect cycles.
+- Split the Vue interface into focused components, pause hidden layout previews and improve state synchronization.
+- Added on-demand CPU and memory usage for the Windows agent.
 
 The Windows installer is unsigned.
 
 ### Français
 
-- PrismRGB gère séparément l’extinction des écrans, le verrouillage de Windows et la mise en veille.
-- Si l’agent s’arrête avec une erreur pendant que la fenêtre de bureau est ouverte, celle-ci tente de le relancer avec le profil enregistré, sans redémarrer OpenRGB. Une seule tentative est autorisée par période de cinq minutes.
-- En cas de perte de connexion, la fenêtre affiche un avertissement et désactive temporairement les commandes. Elles redeviennent disponibles dès la reconnexion.
-- Un nouveau journal local (session.log) conserve les événements récents pour faciliter le diagnostic des arrêts inattendus.
+- Moteur d’éclairage réorganisé autour de palettes et positions LED compilées, avec réutilisation des buffers de rendu.
+- Transport OpenRGB, pilotage HID++ de la G502 et suivi des entrées Windows séparés pour faciliter la maintenance et isoler les défaillances.
+- Reconnexion et réveil des périphériques améliorés, avec des tests automatisés répétés sur les cycles de veille et de reconnexion.
+- Interface Vue découpée en composants dédiés, mise en pause de l’aperçu de disposition masqué et synchronisation de l’état améliorée.
+- Affichage à la demande du CPU et de la mémoire utilisés par l’agent Windows.
 
 L’installateur Windows n’est pas signé.

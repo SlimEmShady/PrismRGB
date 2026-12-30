@@ -42,7 +42,7 @@ func TestInventorySettlesBeforeWrites(t *testing.T) {
 	b.SetDeadline(time.Now().Add(2 * time.Second))
 	done := make(chan error, 1)
 	go func() {
-		devices, e := (sdk{a}).confirmInventory(nil, time.Millisecond)
+		devices, e := newSDK(a).confirmInventory(nil, time.Millisecond)
 		if e == nil && (len(devices) != 1 || devices[0].Name != "G915") {
 			e = io.ErrUnexpectedEOF
 		}
@@ -60,7 +60,7 @@ func TestInventorySettlesBeforeWrites(t *testing.T) {
 		if k == 1 {
 			data = fixture()
 		}
-		if e := (sdk{b}).send(0, k, data); e != nil {
+		if e := newSDK(b).Send(0, k, data); e != nil {
 			t.Fatal(e)
 		}
 	}

@@ -1,7 +1,8 @@
-package agent
+package logitech
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -9,37 +10,46 @@ import (
 )
 
 // One immutable frame at a time. Slow receiver operations never stall the SDK.
-type mouseFrame [6 + 8*4]byte
-type mouseDriver struct {
-	latest        atomic.Pointer[mouseFrame]
+type Frame [6 + 8*4]byte
+type Driver struct {
+	access        *sync.Mutex
+	latest        atomic.Pointer[Frame]
 	wake          atomic.Bool
 	stopOnce      sync.Once
 	cancel, done  chan struct{}
-	open          func(func() bool) (*mouseLink, error)
+	open          func(func() bool) (*Link, error)
 	report        func(string)
-	link          *mouseLink
-	last          *mouseFrame
+	link          *Link
+	last          *Frame
 	retry, verify time.Time
 }
 
-var mouse = &mouseDriver{
-	cancel: make(chan struct{}), done: make(chan struct{}),
-	open:   openMouse,
-	report: func(status string) { mu.Lock(); s.MouseStatus = status; mu.Unlock() },
+func NewDriver(access *sync.Mutex, open func(func() bool) (*Link, error), report func(string)) *Driver {
+	return &Driver{access: access, open: open, report: report, cancel: make(chan struct{}), done: make(chan struct{})}
 }
-
-func (w *mouseDriver) submit(b []byte) {
-	if len(b) != 38 || le.Uint32(b) != 38 || le.Uint16(b[4:]) != 8 {
+func (w *Driver) Wake()             { w.wake.Store(true) }
+func (w *Driver) WakePending() bool { return w.wake.Load() }
+func (w *Driver) Latest() *Frame    { return w.latest.Load() }
+func isBlack(frame []byte) bool {
+	for _, v := range frame[6:] {
+		if v != 0 {
+			return false
+		}
+	}
+	return true
+}
+func (w *Driver) Submit(b []byte) {
+	if len(b) != 38 || binary.LittleEndian.Uint32(b) != 38 || binary.LittleEndian.Uint16(b[4:]) != 8 {
 		w.latest.Store(nil)
 		return
 	}
 	if f := w.latest.Load(); f != nil && bytes.Equal(f[:], b) {
 		return
 	}
-	f := mouseFrame(b)
+	f := Frame(b)
 	w.latest.Store(&f)
 }
-func (w *mouseDriver) stopping() bool {
+func (w *Driver) Stopping() bool {
 	select {
 	case <-w.cancel:
 		return true
@@ -47,14 +57,14 @@ func (w *mouseDriver) stopping() bool {
 		return false
 	}
 }
-func (w *mouseDriver) stop() {
+func (w *Driver) Stop() {
 	w.stopOnce.Do(func() { close(w.cancel) })
 	select {
 	case <-w.done:
 	case <-time.After(2500 * time.Millisecond):
 	}
 }
-func (w *mouseDriver) start() {
+func (w *Driver) Start() {
 	go func() {
 		defer close(w.done)
 		defer w.disconnect()
@@ -65,7 +75,7 @@ func (w *mouseDriver) start() {
 			case <-w.cancel:
 				return
 			case now := <-ticker.C:
-				if w.stopping() {
+				if w.Stopping() {
 					return
 				}
 				w.tick(now)
@@ -73,24 +83,24 @@ func (w *mouseDriver) start() {
 		}
 	}()
 }
-func (w *mouseDriver) tick(now time.Time) {
+func (w *Driver) tick(now time.Time) {
 	if w.latest.Load() == nil && w.link == nil && w.retry.IsZero() {
 		return
 	}
 	// Battery queries and OpenRGB rescans share the same receiver.
-	if hidAccess.TryLock() {
-		defer hidAccess.Unlock()
+	if w.access.TryLock() {
+		defer w.access.Unlock()
 		w.step(now)
 	}
 }
-func (w *mouseDriver) disconnect() bool {
-	ok := w.link.release()
+func (w *Driver) disconnect() bool {
+	ok := w.link.Release()
 	w.link = nil
 	w.last = nil
 	w.retry = time.Time{}
 	return ok
 }
-func (w *mouseDriver) step(now time.Time) {
+func (w *Driver) step(now time.Time) {
 	frame := w.latest.Load()
 	if frame == nil {
 		if w.disconnect() {
@@ -107,9 +117,9 @@ func (w *mouseDriver) step(now time.Time) {
 	var err error
 	if w.link == nil {
 		w.report("Connexion HID++…")
-		w.link, err = w.open(w.stopping)
+		w.link, err = w.open(w.Stopping)
 		if err == nil {
-			if w.latest.Load() == nil || w.stopping() {
+			if w.latest.Load() == nil || w.Stopping() {
 				w.disconnect()
 				return
 			}

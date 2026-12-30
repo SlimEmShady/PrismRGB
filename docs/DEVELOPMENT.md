@@ -4,7 +4,12 @@ Run commands from the repository root. Use Node 24, the Go version from go.mod a
 
 - `frontend/src` contains Vue components, translations, palettes and shared types. Vite produces `frontend/dist`, embedded by `frontend/assets.go`.
 - `main.go` preserves the Go executable identity used by previous installers. The Windows icon belongs beside this entry point.
-- `internal/agent` owns the local API, profiles, rendering, OpenRGB, HID++ and Windows integration. Go tests live alongside their implementations.
+- `internal/agent` coordinates profiles, the local API, discovery and Windows integration. It samples shared state once, renders outside the lock and sends a batch to each output.
+- `internal/lighting` computes RGBX pixels from a compiled palette and LED geometry. The agent owns the device buffer pair and pins the last transmitted frame until the next successful write.
+- `internal/openrgb` owns the SDK connection protocol and its reusable packet buffer. One session is the sole writer.
+- `internal/logitech` isolates the G502 HID++ protocol and its asynchronous worker. Windows receiver access and battery probes share one lock.
+- `internal/wininput` identifies input sources using Windows Raw Input headers. It never reads key values.
+- `frontend/src/useAgent.ts` owns visibility-aware state requests, reconnects and serialized saves. State changes wake waiting clients. Timed refreshes cover activity and battery ages.
 - `cmd/desktop` hosts WebView2. Closing it leaves the agent running.
 - `installer` contains NSIS and the embedded service policy. The policy check uses mocks.
 
@@ -30,3 +35,7 @@ Before a release, check a Windows upgrade with existing profiles, sign-in startu
 Work on a branch and open a pull request against `main` for each change. Review the diff, check the test results and Windows build, then merge the pull request. Include its number in the merge commit body to keep the history easy to follow.
 
 For a stable release, update the version, changelog and bilingual release notes in the pull request. Set the merge commit title to exactly `Release vX.Y.Z`, replacing `X.Y.Z` with the package version. GitHub Actions uses this title on `main` to publish the installer and checksum. Verify both assets on the latest release.
+
+## Renderer checks
+
+Run `go test -run '^TestAnimationBudget$' -bench '^BenchmarkStudio368$' -benchmem -count=3 ./internal/agent` to measure the renderer. CI checks the 1.5.1 pixel sequence and rejects new allocations in the warmed scene. Compare timings on the same host. The Windows job reports an idle sample on a clean runner with the UI closed and no USB hardware. Neither benchmark measures end-to-end hardware latency.

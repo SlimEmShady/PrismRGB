@@ -4,9 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"prism/frontend"
-	"prism/internal/companion"
-
 	"math"
 	"net"
 	"net/http"
@@ -16,16 +13,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"prism/frontend"
+	"prism/internal/companion"
+	"prism/internal/lighting"
 )
 
 const addr = "127.0.0.1:17841"
 const site = "http://" + addr
 
-type Style struct {
-	Name, Effect, App        string
-	Palette                  []string
-	Speed, Angle, Light, Sat int
-}
+type Style = lighting.Style
 type Mapping struct {
 	Wireless, Eco                                       bool
 	Meter                                               string
@@ -90,7 +87,14 @@ type Zone struct {
 	Name            string
 	Min, Max, Count int
 }
+type processUsage struct {
+	CPU        float64
+	WorkingSet uint64
+}
+
 type State struct {
+	Usage                         *processUsage `json:",omitempty"`
+	Change                        uint64
 	ReleaseStatus, ReleaseVersion string
 	ReleaseBusy                   bool
 	offer                         *releaseOffer
@@ -145,7 +149,7 @@ type State struct {
 
 var revision uint64
 var mu sync.Mutex
-var s = State{Inputs: map[string]Input{}, Status: "Connexion…", Config: Config{BoardRevision: 1, TowerMode: "full", DirectFixed: true, On: true, Lock: true, FPS: 24, Maps: map[string]Mapping{}, Profiles: []Style{{"GTA Sunset", "Vague", "", []string{"#5020da", "#ad28fa", "#ff1985", "#ff5934", "#ffbd50"}, 14, 0, 80, 100}}}}
+var s = State{Inputs: map[string]Input{}, Status: "Connexion…", Config: Config{BoardRevision: 1, TowerMode: "full", DirectFixed: true, On: true, Lock: true, FPS: 24, Maps: map[string]Mapping{}, Profiles: []Style{{Name: "GTA Sunset", Effect: "Vague", Palette: []string{"#5020da", "#ad28fa", "#ff1985", "#ff5934", "#ffbd50"}, Speed: 14, Light: 80, Sat: 100}}}}
 var start = time.Now()
 var reload = make(chan bool, 1)
 
@@ -240,6 +244,7 @@ func save(c Config) error {
 		return e
 	}
 	revision++
+	changed()
 	s.Until = 0
 	s.Config = c
 	loginStatus()
@@ -316,7 +321,7 @@ func Run() {
 	go batteryLoop()
 	go windowsLoop()
 	if !s.Demo {
-		mouse.start()
+		mouse.Start()
 		go engine()
 		if !recovering {
 			go launchServer(silent)
@@ -326,14 +331,30 @@ func Run() {
 	go func() {
 		for {
 			time.Sleep(time.Second)
+			mu.Lock()
+			interested := false
+			for _, profile := range s.Config.Profiles {
+				if strings.TrimSpace(profile.App) != "" {
+					interested = true
+					break
+				}
+			}
+			mu.Unlock()
+			if !interested {
+				continue
+			}
 			app := foreground()
 			mu.Lock()
+			old := s.Active
 			s.Active = s.Config.Index
 			for i, p := range s.Config.Profiles {
 				if app != "" && strings.EqualFold(app, strings.TrimSpace(p.App)) {
 					s.Active = i
 					break
 				}
+			}
+			if old != s.Active {
+				changed()
 			}
 			mu.Unlock()
 		}
@@ -379,7 +400,7 @@ func activity(key, name string) {
 	now := nowTime.UnixMilli()
 	searchMouseNow := false
 	if key == "Souris" {
-		mouse.wake.Store(true)
+		mouse.Wake()
 		if s.Online && !s.Demo && !hasG502(s.Devices) && nowTime.Sub(lastMouseDiscovery) >= 20*time.Second {
 			lastMouseDiscovery = nowTime
 			searchMouseNow = true

@@ -1,6 +1,23 @@
 package agent
 
-import "time"
+import (
+	"time"
+
+	"prism/internal/logitech"
+)
+
+func newMouseDriver() *logitech.Driver {
+	return logitech.NewDriver(&hidAccess, openMouse, func(status string) {
+		mu.Lock()
+		if s.MouseStatus != status {
+			s.MouseStatus = status
+			changed()
+		}
+		mu.Unlock()
+	})
+}
+
+var mouse = newMouseDriver()
 
 // This device has no SDK index. It must always follow the SDK inventory.
 func localMouse() Device {
@@ -16,11 +33,11 @@ var searchMouse = make(chan struct{}, 1)
 func findMouse() bool {
 	hidAccess.Lock()
 	defer hidAccess.Unlock()
-	l, e := openMouse(mouse.stopping)
+	l, e := openMouse(mouse.Stopping)
 	if e != nil {
 		return false
 	}
-	l.release()
+	l.Release()
 	return true
 }
 

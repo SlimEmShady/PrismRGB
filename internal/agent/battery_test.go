@@ -101,7 +101,7 @@ func TestIdleTransport(t *testing.T) {
 	s.Config.On = true
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() {
 		a.Close()
 		z.Close()
@@ -126,9 +126,9 @@ func TestIdleTransport(t *testing.T) {
 		io.ReadFull(z, b)
 		switch le.Uint32(h[8:]) {
 		case 0:
-			sdk{z}.send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
-			sdk{z}.send(0, 1, fixture())
+			newSDK(z).Send(0, 1, fixture())
 		case 1050:
 			count++
 			if !isBlack(b) {
