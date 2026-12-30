@@ -2,21 +2,21 @@ Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
-Name "PrismRGB 2.0.0-beta.1"
-OutFile "..\out\PrismRGB-Setup-2.0.0-beta.1-x64.exe"
+Name "PrismRGB 2.0.0"
+OutFile "..\out\PrismRGB-Setup-2.0.0-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\PrismRGB"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ShowInstDetails show
 VIProductVersion "2.0.0.0"
 VIAddVersionKey "ProductName" "PrismRGB"
-VIAddVersionKey "ProductVersion" "2.0.0-beta.1"
+VIAddVersionKey "ProductVersion" "2.0.0"
 VIAddVersionKey "FileDescription" "Installation de PrismRGB"
-VIAddVersionKey "FileVersion" "2.0.0-beta.1"
+VIAddVersionKey "FileVersion" "2.0.0"
 VIAddVersionKey "LegalCopyright" "PrismRGB contributors"
 !define MUI_ICON "..\frontend\public\favicon.ico"
 !define MUI_UNICON "..\frontend\public\favicon.ico"
-!define MUI_WELCOMEPAGE_TITLE "Installer PrismRGB 2.0.0-beta.1"
+!define MUI_WELCOMEPAGE_TITLE "Installer PrismRGB 2.0.0"
 !define MUI_WELCOMEPAGE_TEXT "PrismRGB sera installé pour ta session Windows. Attends la fin de l’enregistrement avant de continuer. L’agent actif sera fermé et ses réglages seront repris si possible.$\r$\n$\r$\nSi OpenRGB est absent, WinGet installera OpenRGB et ses dépendances, dont Visual C++ et le pilote PawnIO. Une connexion Internet et une confirmation Windows peuvent être nécessaires.$\r$\n$\r$\nSi le démarrage rapide est actif, tu pourras revenir au démarrage différé."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -58,7 +58,7 @@ Section
   CreateShortcut "$DESKTOP\PrismRGB.lnk" "$INSTDIR\PrismRGB.exe"
   !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PrismRGB"
   WriteRegStr HKCU "${KEY}" "DisplayName" "PrismRGB"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "2.0.0-beta.1"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "2.0.0"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\PrismRGB.exe"

@@ -36,10 +36,6 @@ Work on a branch and open a pull request against `main` for each change. Review 
 
 For a stable release, update the version, changelog and bilingual release notes in the pull request. Set the merge commit title to exactly `Release vX.Y.Z`, replacing `X.Y.Z` with the package version. GitHub Actions uses this title on `main` to publish the installer and checksum. Verify both assets on the latest release.
 
-## Testing the 2.0 preview
+## Renderer checks
 
-The beta installer updates the current installation. Before the first preview installation, it keeps a copy of the existing settings in `%LOCALAPPDATA%\Programs\PrismRGB\config.pre-v2.json`. Reinstalling the beta leaves this copy intact. To roll back, quit PrismRGB from the tray, run the stable installer and keep your current settings. To undo edits made during testing as well, quit the agent and restore the saved copy as `config.json` before reopening it.
-
-Use the same profile and frame rate on both builds. Check the first sign-in after a reboot, independent wake of the keyboard and mouse, the onboard G5 action, the eight mouse LEDs, USB reconnects, and a display-only power cycle. Check that Quit still ends the agent. The settings panel reports CPU as a percentage of total machine capacity and RAM as working set, excluding the desktop and OpenRGB.
-
-Run `go test -run '^TestAnimationBudget$' -bench '^BenchmarkStudio368$' -benchmem -count=3 ./internal/agent` for the renderer. CI checks the 1.5.1 pixel sequence and rejects new allocations in the warmed scene. Compare timings on the same host. The Windows job reports an idle sample on a clean runner with the UI closed and no USB hardware. Neither benchmark measures end-to-end hardware latency.
+Run `go test -run '^TestAnimationBudget$' -bench '^BenchmarkStudio368$' -benchmem -count=3 ./internal/agent` to measure the renderer. CI checks the 1.5.1 pixel sequence and rejects new allocations in the warmed scene. Compare timings on the same host. The Windows job reports an idle sample on a clean runner with the UI closed and no USB hardware. Neither benchmark measures end-to-end hardware latency.
