@@ -124,6 +124,10 @@ Pour changer de profil en jeu, duplique le profil, renseigne le nom exact du pro
 
 PrismRGB vérifie aussi l’état de la session sur une minuterie. Si l’option d’extinction au verrouillage est activée, l’éclairage reste éteint jusqu’au déverrouillage. Les délais de veille de chaque périphérique continuent de s’appliquer.
 
+L’extinction des écrans seule laisse le moteur actif. Si le processus s’arrête avec un code d’erreur et que la fenêtre de bureau est ouverte, elle tente de relancer le moteur une fois. Un second échec dans les cinq minutes demande une relance manuelle. Quitter et installer une mise à jour restent prioritaires. Si la connexion ne revient pas, ferme la fenêtre et rouvre PrismRGB depuis le menu Démarrer.
+
+Le fichier local `%LOCALAPPDATA%\Programs\PrismRGB\session.log` conserve les événements récents (changement d’état des écrans, veille, reprise et motif de fermeture ou code de sortie observé par la fenêtre). Il ne contient ni frappes ni identifiants USB. Il est réinitialisé à 64 Kio.
+
 Si la fenêtre reste bloquée, ouvre http://127.0.0.1:17841/ dans ton navigateur pour distinguer un problème de fenêtre d’une indisponibilité de l’agent. En cas d’erreur fatale du moteur Go, une trace technique peut être enregistrée dans `%LOCALAPPDATA%\Programs\PrismRGB\crash.log`. Un fichier vide est normal en l’absence de trace. Ce fichier reste local et peut contenir des chemins privés.
 
 ## Installer une mise à jour

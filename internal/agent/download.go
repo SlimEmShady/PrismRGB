@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"prism/internal/companion"
 	"sync"
 	"time"
 )
@@ -148,7 +149,8 @@ func deferLaunch(mode string) bool {
 	s.WaitingSDK = running && !s.Online
 	return running || mode == "external" || s.Online
 }
-func quit() {
+func quit(reason string) {
+	companion.Log("quit " + reason)
 	if !s.Demo {
 		mouse.stop()
 	}

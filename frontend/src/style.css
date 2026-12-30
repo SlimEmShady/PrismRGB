@@ -417,6 +417,12 @@ button.device {
 .banner {
   background: #251f33;
 }
+.agent-offline {
+  position: fixed;
+  inset: 20px 5% auto;
+  z-index: 20;
+  box-shadow: 0 0 0 100vmax #090a10a6;
+}
 .sub {
   display: block;
   margin-top: 6px;

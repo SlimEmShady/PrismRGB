@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"prism/internal/companion"
 	"time"
 
 	"github.com/jchv/go-webview2"
@@ -51,6 +52,9 @@ func main() {
 		os.Exit(2)
 	}
 	defer w.Destroy()
+	if parent := companion.Parent("PrismRGB.exe"); parent != nil {
+		go watchAgent(parent)
+	}
 	_ = w.Bind("openPrismRepository", openPrismRepository)
 	w.Navigate("http://127.0.0.1:17841/")
 	w.Run()

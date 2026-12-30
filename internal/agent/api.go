@@ -174,7 +174,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, e.Error(), 500)
 			return
 		}
-		time.AfterFunc(300*time.Millisecond, quit)
+		time.AfterFunc(300*time.Millisecond, func() { quit("restart") })
 	case "/api/open":
 		go browser()
 	case "/api/integration":
@@ -186,7 +186,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		go manage(q.Action)
 		w.WriteHeader(202)
 	case "/api/quit":
-		time.AfterFunc(250*time.Millisecond, quit)
+		time.AfterFunc(250*time.Millisecond, func() { quit("api") })
 	default:
 		http.NotFound(w, r)
 	}

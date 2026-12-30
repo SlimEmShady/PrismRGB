@@ -41,4 +41,70 @@ for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 250
 }
 if (!$ui.MainWindowHandle -or $ui.MainWindowTitle -ne 'PrismRGB') { throw 'Update did not reopen the desktop window' }
+# The hidden window receives display notifications independently of WebView.
+# Target only this test agent, never the physical display or hardware.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class PrismIdleTest {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Setting {
+        public Guid Id;
+        public uint Size, Status;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w,
+        ref Setting l, uint flags, uint timeout, out UIntPtr result);
+    public static bool Display(IntPtr window, uint status) {
+        var setting = new Setting {
+            Id = new Guid("2b84c20e-ad23-4ddf-93db-05ffbd7efca5"), Size = 4, Status = status
+        };
+        UIntPtr result;
+        return SendMessageTimeout(window, 0x218, (IntPtr)0x8013, ref setting, 2, 3000, out result) != IntPtr.Zero;
+    }
+}
+'@
+function Get-PrismState {
+    Invoke-RestMethod -Uri 'http://127.0.0.1:17841/api/state' -Method Post -Headers @{'X-Prism'='1'} -TimeoutSec 2
+}
+$agent = Get-Process -Id ([int]($second.Instance.Split('-')[0]))
+if ($agent.Path -ne "$dir\PrismRGB.exe" -or $ui.Path -ne "$dir\PrismRGB-UI.exe") {throw 'Unexpected test processes'}
+$h = [PrismIdleTest]::FindWindow('PrismRGB',$null)
+[uint32]$owner = 0
+[void][PrismIdleTest]::GetWindowThreadProcessId($h,[ref]$owner)
+if ($owner -ne $agent.Id) {throw 'Agent message window unavailable'}
+$log = Join-Path $dir 'session.log'
+$before = @(Select-String -Path $log -SimpleMatch 'display-change').Count
+foreach ($status in 0,1,0,1,0,1) {
+    if (![PrismIdleTest]::Display($h,$status)) {throw 'Display notification failed'}
+}
+Start-Sleep -Seconds 4
+$awake = Get-PrismState
+if ($awake.Instance -ne $second.Instance -or $awake.Locked -ne $second.Locked -or @(Select-String -Path $log -SimpleMatch 'display-change').Count -lt ($before + 6)) {
+    throw 'Display notifications changed the session or stopped the agent'
+}
+Write-Host 'OK - display notifications handled by the same agent'
+# Force an abnormal exit of our own isolated test agent. The existing UI
+# must restore exactly one agent, with no second window or new logon.
+$agent.Kill()
+if (!$agent.WaitForExit(5000)) {throw 'Test agent did not exit'}
+$restored = $null
+for ($i=0; $i -lt 50; $i++) {
+    try { $restored = Get-PrismState; break } catch { Start-Sleep -Milliseconds 250 }
+}
+if (!$restored.Instance -or $restored.Instance -eq $second.Instance -or $restored.Config.Profiles[0].Name -ne 'Before update' -or (Test-Path "$dir\last-login.txt")) {
+    throw 'Agent was not recovered with the saved profile'
+}
+Start-Sleep -Seconds 2
+if ($ui.HasExited -or @(Get-Process -Name PrismRGB-UI).Count -ne 1 -or (Get-PrismState).Instance -ne $restored.Instance) {throw 'Desktop duplicated or recovery loop'}
+if (!(Select-String -Path $log -SimpleMatch 'agent-exit code=') -or !(Select-String -Path $log -SimpleMatch 'agent-recovered')) {throw 'Missing exit diagnostics'}
+Write-Host 'OK - desktop recovered its agent after unexpected termination'
 Invoke-RestMethod -Uri 'http://127.0.0.1:17841/api/quit' -Method Post -Headers @{'X-Prism'='1'}
+if (!$ui.WaitForExit(8000)) {throw 'Quit left a detached desktop'}
+Start-Sleep -Seconds 2
+if (Get-Process -Name PrismRGB,PrismRGB-UI -ErrorAction SilentlyContinue) {throw 'Unexpected restart after Quit'}
+Write-Host 'OK - explicit Quit respected'

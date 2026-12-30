@@ -6,6 +6,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 var levels [10]trayIcon
@@ -18,11 +19,11 @@ func removeIcons() {
 	trayMu.Lock()
 	defer trayMu.Unlock()
 	if icon.Window != 0 {
-		notify.Call(2, ptr(&icon))
+		notify.Call(2, uintptr(unsafe.Pointer(&icon)))
 	}
 	for i := range levels {
 		if levels[i].Window != 0 {
-			notify.Call(2, ptr(&levels[i]))
+			notify.Call(2, uintptr(unsafe.Pointer(&levels[i])))
 		}
 	}
 }
@@ -69,7 +70,7 @@ func refreshLevels(recreate bool) {
 		item := &levels[i]
 		if names[i] == "" {
 			if item.Window != 0 {
-				notify.Call(2, ptr(item))
+				notify.Call(2, uintptr(unsafe.Pointer(item)))
 				*item = trayIcon{}
 				tips[i] = ""
 			}
@@ -88,7 +89,7 @@ func refreshLevels(recreate bool) {
 			continue
 		}
 		data := badge(kind, b, now)
-		ico, _, _ := u("CreateIconFromResourceEx").Call(ptr(&data[0]), uintptr(len(data)), 1, 0x30000, 32, 32, 0)
+		ico, _, _ := u("CreateIconFromResourceEx").Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 1, 0x30000, 32, 32, 0)
 		if ico == 0 {
 			continue
 		}
@@ -106,9 +107,9 @@ func refreshLevels(recreate bool) {
 
 // NIM_ADD alone fails for icons that survived a lock or sleep.
 func publishIcon(item *trayIcon) bool {
-	ok, _, _ := notify.Call(1, ptr(item))
+	ok, _, _ := notify.Call(1, uintptr(unsafe.Pointer(item)))
 	if ok == 0 {
-		ok, _, _ = notify.Call(0, ptr(item))
+		ok, _, _ = notify.Call(0, uintptr(unsafe.Pointer(item)))
 	}
 	return ok != 0
 }

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/binary"
+	"unsafe"
 
 	"syscall"
 )
@@ -11,7 +12,7 @@ func prompt(message string, ask bool) bool {
 	if ask {
 		flags = 0x10134
 	}
-	result, _, _ := u("MessageBoxW").Call(0, ptr(wide(message)), ptr(wide("PrismRGB "+version)), flags)
+	result, _, _ := u("MessageBoxW").Call(0, uintptr(unsafe.Pointer(wide(message))), uintptr(unsafe.Pointer(wide("PrismRGB "+version))), flags)
 	return result == 6
 }
 
@@ -19,12 +20,12 @@ func prompt(message string, ask bool) bool {
 func runningPath() string {
 	var size uint32
 	table := syscall.NewLazyDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
-	table.Call(0, ptr(&size), 0, 2, 3, 0)
+	table.Call(0, uintptr(unsafe.Pointer(&size)), 0, 2, 3, 0)
 	if size < 4 || size > 16<<20 {
 		return ""
 	}
 	buf := make([]byte, size)
-	rc, _, _ := table.Call(ptr(&buf[0]), ptr(&size), 0, 2, 3, 0)
+	rc, _, _ := table.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 0, 2, 3, 0)
 	if rc != 0 {
 		return ""
 	}
@@ -39,7 +40,7 @@ func runningPath() string {
 		defer kernel.NewProc("CloseHandle").Call(h)
 		var name [32768]uint16
 		n := uint32(len(name))
-		ok, _, _ := kernel.NewProc("QueryFullProcessImageNameW").Call(h, 0, ptr(&name), ptr(&n))
+		ok, _, _ := kernel.NewProc("QueryFullProcessImageNameW").Call(h, 0, uintptr(unsafe.Pointer(&name)), uintptr(unsafe.Pointer(&n)))
 		if ok != 0 {
 			return syscall.UTF16ToString(name[:])
 		}

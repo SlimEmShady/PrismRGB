@@ -38,6 +38,25 @@ try {
     { headers: { "X-Prism": "1" } },
   );
   if (!(await stateAtStart.json()).Demo) throw Error("Simulation required");
+  // A transient API outage must not restart the engine or leave active
+  // controls on a disconnected window. Resume without a manual refresh.
+  const interrupted = await b.newPage({ locale: "fr-FR" });
+  interrupted.setDefaultTimeout(8000);
+  let offline = false;
+  await interrupted.route("**/api/state", (route) =>
+    offline ? route.fulfill({ status: 503, body: "" }) : route.continue(),
+  );
+  await interrupted.goto("http://127.0.0.1:17841");
+  await interrupted.waitForSelector("h1");
+  offline = true;
+  await interrupted.waitForSelector(".agent-offline");
+  if (!(await interrupted.locator("main").evaluate((el) => el.inert)))
+    throw Error("Disconnected controls still enabled");
+  offline = false;
+  await interrupted.waitForSelector(".agent-offline", { state: "hidden" });
+  await interrupted.waitForSelector("main:not([inert])");
+  await interrupted.close();
+  console.log("OK - temporary agent outage");
   await p.getByRole("button", { name: "English", exact: true }).click();
   await p.waitForSelector("text=Saved");
   await p.reload();

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"prism/frontend"
+	"prism/internal/companion"
 
 	"math"
 	"net"
@@ -263,8 +264,9 @@ func Run() {
 	}
 	l, e := net.Listen("tcp", addr)
 	silent := len(os.Args) > 1 && os.Args[1] == "--silent"
+	recovering := len(os.Args) == 2 && os.Args[1] == "--recover-ui"
 	if e != nil {
-		if !silent {
+		if !silent && !recovering {
 			if local("open", nil) != nil {
 				browser()
 			}
@@ -304,14 +306,22 @@ func Run() {
 		s.Status = "OpenRGB à préparer"
 	}
 	initLogin(silent)
+	if recovering {
+		attachDesktop()
+		companion.Log("agent-recovered " + version)
+	} else {
+		companion.Log("agent-start " + version)
+	}
 	platform()
 	go batteryLoop()
 	go windowsLoop()
 	if !s.Demo {
 		mouse.start()
 		go engine()
-		go launchServer(silent)
-		startReleaseCheck()
+		if !recovering {
+			go launchServer(silent)
+			startReleaseCheck()
+		}
 	}
 	go func() {
 		for {
@@ -351,7 +361,7 @@ func Run() {
 		}
 		files.ServeHTTP(w, r)
 	})}
-	if !silent {
+	if !silent && !recovering {
 		go func() {
 			if waitForUIReady() {
 				browser()
