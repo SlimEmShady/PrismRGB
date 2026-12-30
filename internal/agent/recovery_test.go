@@ -13,12 +13,12 @@ func TestRescanNegotiation(t *testing.T) {
 		a.SetDeadline(time.Now().Add(time.Second))
 		b.SetDeadline(time.Now().Add(time.Second))
 		done := make(chan error, 1)
-		go func() { done <- sdk{a}.requestRescan(); a.Close() }()
+		go func() { done <- newSDK(a).requestRescan(); a.Close() }()
 		h := make([]byte, 20)
 		if _, e := io.ReadFull(b, h); e != nil || le.Uint32(h[8:]) != 40 || le.Uint32(h[16:]) != 5 {
 			t.Fatal(e, h)
 		}
-		if err := (sdk{b}).send(0, 40, word(v)); err != nil {
+		if err := newSDK(b).Send(0, 40, word(v)); err != nil {
 			t.Fatal(err)
 		}
 		_, e := io.ReadFull(b, h[:16])
@@ -127,7 +127,7 @@ func TestWakeInventoryBeforeGlobalScan(t *testing.T) {
 	defer b.Close()
 	b.SetDeadline(time.Now().Add(2 * time.Second))
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.handleRescan(); a.Close() }()
+	go func() { done <- newSDK(a).handleRescan(); a.Close() }()
 	for _, cmd := range []int{0, 1} {
 		var h [16]byte
 		if _, err := io.ReadFull(b, h[:]); err != nil || int(le.Uint32(h[8:])) != cmd {
@@ -140,7 +140,7 @@ func TestWakeInventoryBeforeGlobalScan(t *testing.T) {
 		if cmd == 1 {
 			reply = fixture()
 		}
-		if err := (sdk{b}).send(0, cmd, reply); err != nil {
+		if err := newSDK(b).Send(0, cmd, reply); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"time"
 )
@@ -27,6 +28,9 @@ func api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/state" {
+		if !awaitChange(r) {
+			return
+		}
 		payload, err := stateSnapshot()
 		if err != nil {
 			http.Error(w, "État indisponible", http.StatusInternalServerError)
@@ -51,6 +55,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 	case "/api/rgb-apps":
 		s.RGBApps = rgbApps()
+		changed()
 	case "/api/startup-settings":
 		go startupSettings()
 	case "/api/windows":
@@ -196,8 +201,9 @@ func api(w http.ResponseWriter, r *http.Request) {
 // reading its socket, so release the lock before writing the response.
 func stateSnapshot() ([]byte, error) {
 	mu.Lock()
-	defer mu.Unlock()
-	loginStatus()
+	if time.Since(lastLoginCheck) > 5*time.Second {
+		loginStatus()
+	}
 	s.Now = time.Now().UnixMilli()
 	s.Missing = ""
 	if s.Online {
@@ -219,5 +225,16 @@ func stateSnapshot() ([]byte, error) {
 			s.Ages[d.ID] = -1
 		}
 	}
-	return json.Marshal(s)
+	// Inventory, anchors and profile slices are immutable once installed.
+	// Copy only maps that can change while encoding.
+	snapshot := s
+	snapshot.Inputs = maps.Clone(s.Inputs)
+	snapshot.Config.Maps = maps.Clone(s.Config.Maps)
+	snapshot.Boards = maps.Clone(s.Boards)
+	snapshot.Attempts = maps.Clone(s.Attempts)
+	snapshot.Batteries = maps.Clone(s.Batteries)
+	snapshot.WindowsLevels = maps.Clone(s.WindowsLevels)
+	mu.Unlock()
+	snapshot.Usage = agentUsage()
+	return json.Marshal(snapshot)
 }

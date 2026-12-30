@@ -10,14 +10,17 @@ import (
 // Repeated notifications and timer checks must not restart OpenRGB.
 func setLocked(locked bool) bool {
 	mu.Lock()
-	changed := s.Locked != locked
+	transition := s.Locked != locked
 	s.Locked = locked
+	if transition {
+		changed()
+	}
 	mu.Unlock()
-	if changed && !locked {
-		mouse.wake.Store(true)
+	if transition && !locked {
+		mouse.Wake()
 		scheduleRefresh()
 	}
-	return changed
+	return transition
 }
 
 // Loss of a listener on resume used to end Run and orphan the desktop

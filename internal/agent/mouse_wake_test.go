@@ -2,42 +2,8 @@ package agent
 
 import (
 	"testing"
-	"time"
 )
 
-func TestWakeResendsUnchangedColor(t *testing.T) {
-	count := 0
-	link := &mouseLink{claimed: true, mode: 2, zone: 3, pixels: 4, profile: []byte{0, 2}}
-	link.q = func(f, op byte, a ...byte) []byte {
-		switch {
-		case f == 2 && op == 2:
-			return []byte{1}
-		case f == 2 && op == 4:
-			return []byte{0, 2}
-		case f == 3 && op == 5 && a[0] == 0:
-			return []byte{0, 3}
-		case f == 4 && op == 1:
-			return []byte{0}
-		case f == 4 && op == 7:
-			count++
-			return []byte{0}
-		default:
-			t.Fatalf("unexpected command %d %d", f, op)
-			return nil
-		}
-	}
-	now := time.Now()
-	d := mouseDriver{report: func(string) {}, link: link, retry: now.Add(15 * time.Second), verify: now.Add(10 * time.Second)}
-	frame := testMouseFrame()
-	d.submit(frame[:])
-	d.last = d.latest.Load()
-	d.wake.Store(true)
-	d.step(now)
-	d.step(now.Add(time.Millisecond * 100))
-	if count != 1 {
-		t.Fatal(count)
-	}
-}
 func TestSharedG502Mapping(t *testing.T) {
 	d, err := parse(reportedG502(0, 32))
 	if err != nil {

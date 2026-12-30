@@ -19,7 +19,7 @@ func TestHIDOnlyMouseInLiveInventory(t *testing.T) {
 	a, z := net.Pipe()
 	done := make(chan error, 1)
 	ready := make(chan struct{})
-	go func() { done <- sdk{a}.runWithDiscovery(false, func() bool { <-ready; return true }) }()
+	go func() { done <- newSDK(a).runWithDiscovery(false, func() bool { <-ready; return true }) }()
 	defer func() {
 		select {
 		case <-ready:
@@ -49,9 +49,9 @@ func TestHIDOnlyMouseInLiveInventory(t *testing.T) {
 		}
 		switch want {
 		case 0:
-			(sdk{z}).send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
-			(sdk{z}).send(0, 1, fixture())
+			newSDK(z).Send(0, 1, fixture())
 		}
 	}
 	for _, want := range []int{50, 0, 1, 1100, 1050} {
@@ -91,7 +91,7 @@ func TestHIDOnlyMouseInLiveInventory(t *testing.T) {
 	} else if ne, ok := e.(net.Error); !ok || !ne.Timeout() {
 		t.Fatal(e)
 	}
-	if frame := mouse.latest.Load(); frame == nil || isBlack(frame[:]) {
+	if frame := mouse.Latest(); frame == nil || isBlack(frame[:]) {
 		t.Fatal("no local frame")
 	}
 }

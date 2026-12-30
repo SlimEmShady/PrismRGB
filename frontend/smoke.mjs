@@ -100,6 +100,34 @@ try {
   await p.waitForSelector("text=Enregistré");
   await click("Disposition");
   await p.waitForSelector(".map");
+  // Exercise the visibility transition even on headless runners where
+  // minimizing the actual host window is unavailable.
+  const canvas = p.locator(".map canvas").first();
+  await canvas.scrollIntoViewIfNeeded();
+  await p.evaluate(() => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const fill = proto.fillRect;
+    window.paintCount = 0;
+    proto.fillRect = function (...args) {
+      window.paintCount++;
+      return fill.apply(this, args);
+    };
+  });
+  await p.waitForFunction(() => window.paintCount > 1);
+  const count = await p.evaluate(() => {
+    Object.defineProperty(document,"hidden",{value:true,configurable:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+    return window.paintCount;
+  });
+  await p.waitForTimeout(300);
+  if ((await p.evaluate(() => window.paintCount)) !== count)
+    throw Error("Hidden layout kept painting");
+  await p.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await p.waitForFunction((previous) => window.paintCount > previous, count);
+  console.log("OK - hidden preview paused and resumed");
   const device = p.locator('select:has(option[value="mouse"])').last();
   const original = await device.inputValue();
   await device.selectOption("mouse");
@@ -234,6 +262,12 @@ try {
   await p.waitForSelector("text=Diagnostic G915");
   if (process.env.SCREENSHOTS)
     await p.screenshot({ path: "../diagnostic.png", fullPage: true });
+  // These synthetic inventories are isolated from the real agent's change
+  // counter. Otherwise the mocked response can outlive its browser context.
+  const snapshot = await (await p.request.post("http://127.0.0.1:17841/api/state", {
+    headers: { "X-Prism": "1" },
+  })).json();
+  delete snapshot.Change;
   // A second browser session receives a simulated PC with no Logitech hardware.
   const friend = await b.newPage({
     locale: "fr-FR",
@@ -241,8 +275,7 @@ try {
   });
   friend.setDefaultTimeout(5000);
   await friend.route("**/api/state", async (route) => {
-    const response = await route.fetch(),
-      data = await response.json();
+    const data = structuredClone(snapshot);
     data.Online = true;
     data.Config.Guided = true;
     data.Config.WindowsPower = false;
@@ -269,7 +302,7 @@ try {
         };
       },
     );
-    await route.fulfill({ response, json: data });
+    await route.fulfill({ json: data });
   });
   await friend.goto("http://127.0.0.1:17841");
   await friend.getByText("Couleur fixe", { exact: true }).waitFor();
@@ -286,13 +319,13 @@ try {
   await friend.getByText(/Les LED utilisent/).waitFor();
   await friend.getByText("Disposition", { exact: true }).click();
   if ((await friend.locator("article svg").count()) < 4) throw Error("shapes");
+  await friend.unrouteAll({ behavior: "wait" });
   await friend.close();
   const hid = await b.newPage();
   hid.setDefaultTimeout(6000);
   let detected = false;
   await hid.route("**/api/state", async (route) => {
-    const response = await route.fetch();
-    const data = await response.json();
+    const data = structuredClone(snapshot);
     data.Online = true;
     data.Demo = false;
     data.Config.Guided = true;
@@ -301,7 +334,7 @@ try {
       data.Devices.find((d) => d.ID === "mouse").LocalHID = true;
       data.MouseSearch = "G502 X PLUS détectée directement via HID++.";
     }
-    await route.fulfill({ response, json: data });
+    await route.fulfill({ json: data });
   });
   await hid.route("**/api/mouse-search", async (route) => {
     detected = true;
@@ -318,6 +351,7 @@ try {
     .last()
     .selectOption("mouse");
   await hid.getByText(/détection directe ·/).waitFor();
+  await hid.unrouteAll({ behavior: "wait" });
   await hid.close();
   // Mock Windows integration and update endpoints. No system commands run.
   for (const language of ["fr", "en"]) {
@@ -332,8 +366,7 @@ try {
       return route.fulfill({ status: 202, body: "" });
     });
     await view.route("**/api/state", async (route) => {
-      const response = await route.fetch();
-      const data = await response.json();
+      const data = structuredClone(snapshot);
       data.Demo = false;
       data.Config.Language = language;
       const guarded = serviceActions.at(-1) === "guarded";
@@ -347,30 +380,30 @@ try {
         IT5711: french, Guarded: guarded,
         Start: guarded ? "Démarrage en deux temps" : adaptive ? "Après stabilisation USB" : "Automatique différé",
       };
-      data.ReleaseVersion = "1.6.0";
-      data.ReleaseStatus = "PrismRGB v1.6.0 disponible.";
-      await route.fulfill({ response, json: data });
+      data.ReleaseVersion = "2.2.0";
+      data.ReleaseStatus = "PrismRGB v2.2.0 disponible.";
+      await route.fulfill({ json: data });
     });
     await view.route("**/api/release-notes", async (route) => {
       await route.fulfill({
         json: {
-          Version: "1.6.0",
+          Version: "2.2.0",
           ReviewID: "test",
           Partial: !french,
           Notes: [
             {
-              Version: "1.6.0",
+              Version: "2.2.0",
               Body: "### English\n- Keyboard wake\n### Français\n- Réveil du clavier",
             },
-            { Version: "1.5.3", Body: "- <img src=x>" },
-            { Version: "1.5.2", Body: "" },
+            { Version: "2.1.1", Body: "- <img src=x>" },
+            { Version: "2.1.0", Body: "" },
           ],
         },
       });
     });
     await view.route("**/api/install-release", async (route) => {
       const body = route.request().postDataJSON();
-      if (body.Version !== "1.6.0" || body.ReviewID !== "test")
+      if (body.Version !== "2.2.0" || body.ReviewID !== "test")
         errors.push("wrong release");
       installs++;
       await route.fulfill({ status: 202, body: "" });
@@ -447,6 +480,7 @@ try {
       .click();
     await modal.waitFor({ state: "hidden" });
     if (installs !== 1) throw Error("installation count");
+    await view.unrouteAll({ behavior: "wait" });
     await view.close();
   }
   const oldInstance = await p.evaluate(

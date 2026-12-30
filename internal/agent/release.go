@@ -197,6 +197,7 @@ func checkRelease(startup bool) {
 		return
 	}
 	s.ReleaseBusy = true
+	changed()
 	s.ReleaseStatus = "Recherche sur GitHub…"
 	s.offer = nil
 	s.ReleaseVersion = ""
@@ -221,6 +222,7 @@ func checkRelease(startup bool) {
 		s.ReleaseVersion = latest.Tag[1:]
 		s.ReleaseStatus = "PrismRGB " + latest.Tag + " disponible."
 	}
+	changed()
 	v, lang := s.ReleaseVersion, s.Config.Language
 	mu.Unlock()
 	if startup && v != "" {

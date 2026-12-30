@@ -60,6 +60,7 @@ func startWindows() {
 		mu.Lock()
 		defer mu.Unlock()
 		s.WindowsBusy = false
+		changed()
 		s.WindowsError = ""
 		if !s.Config.WindowsPower {
 			return

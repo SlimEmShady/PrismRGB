@@ -115,8 +115,8 @@ func TestCheckAndReviewDoNotDownload(t *testing.T) {
 	defer func() { s, http.DefaultTransport = old, transport }()
 	s = State{}
 	asset := exampleAsset()
-	asset.Name = "PrismRGB-Setup-2.0.0-x64.exe"
-	target := releaseInfo{Tag: "v2.0.0", Body: "Target", Assets: []releaseAsset{asset}}
+	asset.Name = "PrismRGB-Setup-2.2.0-x64.exe"
+	target := releaseInfo{Tag: "v2.2.0", Body: "Target", Assets: []releaseAsset{asset}}
 	calls := 0
 	http.DefaultTransport = mockReleases(func(r *http.Request) (*http.Response, error) {
 		calls++
@@ -125,7 +125,7 @@ func TestCheckAndReviewDoNotDownload(t *testing.T) {
 		case releasesAPI + "/latest":
 			data = target
 		case releasesAPI + "?per_page=50&page=1":
-			data = []releaseInfo{target, {Tag: "v1.9.0", Body: "Earlier"}, {Tag: "v" + version}}
+			data = []releaseInfo{target, {Tag: "v2.1.0", Body: "Earlier"}, {Tag: "v" + version}}
 		default:
 			t.Fatalf("unexpected request %s", r.URL)
 		}
@@ -133,7 +133,7 @@ func TestCheckAndReviewDoNotDownload(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(blob)))}, nil
 	})
 	checkRelease(false)
-	if s.ReleaseVersion != "2.0.0" || s.ReleaseBusy || calls != 1 {
+	if s.ReleaseVersion != "2.2.0" || s.ReleaseBusy || calls != 1 {
 		t.Fatal(s.ReleaseStatus, calls)
 	}
 	post := func(path, body string) *httptest.ResponseRecorder {
@@ -141,15 +141,21 @@ func TestCheckAndReviewDoNotDownload(t *testing.T) {
 		api(w, httptest.NewRequest("POST", "/api/"+path, strings.NewReader(body)))
 		return w
 	}
-	if post("release-notes", `{"Version":"1.9.0"}`).Code != 409 {
+	if post("release-notes", `{"Version":"2.1.0"}`).Code != 409 {
 		t.Fatal("stale offer")
 	}
-	response := post("release-notes", `{"Version":"2.0.0"}`)
+	response := post("release-notes", `{"Version":"2.2.0"}`)
 	var p releasePreview
 	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &p) != nil || p.Partial || len(p.Notes) != 2 || p.Notes[1].Body != "Earlier" || p.ReviewID != asset.Digest || calls != 2 || !s.offer.reviewed {
 		t.Fatal(response.Body.String(), calls)
 	}
-	if post("install-release", `{"Version":"2.0.0","ReviewID":"wrong"}`).Code != 409 || calls != 2 {
+	if post("install-release", `{"Version":"2.2.0","ReviewID":"wrong"}`).Code != 409 || calls != 2 {
 		t.Fatal("unreviewed installer")
+	}
+}
+
+func TestStableAfterBeta(t *testing.T) {
+	if !newer("2.0.0", "2.0.0-beta.1") || newer("1.5.1", "2.0.0-beta.1") || newer("2.0.0-beta.1", "2.0.0") {
+		t.Fatal("stable upgrade path")
 	}
 }

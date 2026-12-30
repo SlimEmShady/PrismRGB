@@ -17,14 +17,14 @@ var (
 // Called from the sole SDK writer. Drain any pending HID++ request before
 // asking the server to enumerate its devices. The next session uses v0 again.
 func (c sdk) requestRescan() error {
-	v, e := c.ask(0, 40, word(5))
+	v, e := c.Ask(0, 40, word(5))
 	if e != nil {
 		return e
 	}
 	if len(v) != 4 || le.Uint32(v) < 5 {
 		return fmt.Errorf("La redétection nécessite OpenRGB SDK 5 ou ultérieur. Réveille le clavier puis redémarre OpenRGB.")
 	}
-	return c.send(0, 140, nil)
+	return c.Send(0, 140, nil)
 }
 func (c sdk) recoverDevices() error {
 	mu.Lock()
@@ -158,7 +158,7 @@ func (c sdk) handleRescan() error {
 }
 
 func (c sdk) keyboardPresent() (bool, error) {
-	n, err := c.count()
+	n, err := c.Count()
 	if err != nil {
 		return false, err
 	}

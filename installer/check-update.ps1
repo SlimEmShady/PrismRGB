@@ -26,11 +26,29 @@ function Invoke-PrismSetup {
     throw 'Agent did not start'
 }
 
+$initialProfile = (Get-FileHash "$dir\config.json").Hash
 $first = Invoke-PrismSetup
+if ($first.Version -like '*-beta.*' -and (Get-FileHash "$dir\config.pre-v2.json").Hash -ne $initialProfile) {
+    throw 'Preview installer did not preserve the initial configuration'
+}
 if (!(Test-Path "$dir\last-login.txt")) { throw "Silent install should start the background agent" }
 Remove-Item "$dir\last-login.txt"
 if (Get-Process -Name PrismRGB-UI -ErrorAction SilentlyContinue) { throw 'Unexpected UI on silent install' }
+# Measure the installed background process alone with the UI closed.
+$process = Get-Process -Id ([int]($first.Instance.Split('-')[0]))
+$startCpu = $process.TotalProcessorTime
+$timer = [Diagnostics.Stopwatch]::StartNew()
+Start-Sleep -Seconds 8
+$process.Refresh()
+$cpu = ($process.TotalProcessorTime - $startCpu).TotalSeconds * 100 / ($timer.Elapsed.TotalSeconds * [Environment]::ProcessorCount)
+$memory = $process.WorkingSet64 / 1MB
+$summary = 'Background agent on Windows, no hardware or UI. CPU {0:N3}% of machine, working set {1:N1} MiB' -f $cpu,$memory
+Write-Host $summary
+if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary }
 $second = Invoke-PrismSetup
+if ($second.Version -like '*-beta.*' -and (Get-FileHash "$dir\config.pre-v2.json").Hash -ne $initialProfile) {
+    throw 'Preview reinstall replaced the initial backup'
+}
 if (Test-Path "$dir\last-login.txt") { throw "Update incorrectly recorded a Windows login" }
 if (!$second.Instance -or $first.Instance -eq $second.Instance -or $second.Config.Profiles[0].Name -ne 'Before update') {
     throw 'Expected a new agent with the original profile'
@@ -84,6 +102,7 @@ foreach ($status in 0,1,0,1,0,1) {
 }
 Start-Sleep -Seconds 4
 $awake = Get-PrismState
+if ($awake.Usage.WorkingSet -le 0 -or $awake.Usage.CPU -lt 0) {throw 'Agent diagnostics missing'}
 if ($awake.Instance -ne $second.Instance -or $awake.Locked -ne $second.Locked -or @(Select-String -Path $log -SimpleMatch 'display-change').Count -lt ($before + 6)) {
     throw 'Display notifications changed the session or stopped the agent'
 }

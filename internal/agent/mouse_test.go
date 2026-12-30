@@ -103,7 +103,7 @@ func TestG502FramesOnly(t *testing.T) {
 	s = State{Config: Config{On: true, FPS: 30, Profiles: []Style{{Effect: "Vague", Speed: 100, Light: 100, Sat: 100, Palette: []string{"#ff0000", "#0000ff"}}}, Maps: map[string]Mapping{d.ID: m}}}
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() {
 		z.Close()
 		a.Close()
@@ -131,9 +131,9 @@ func TestG502FramesOnly(t *testing.T) {
 		}
 		switch k {
 		case 0:
-			(sdk{z}).send(0, 0, word(1))
+			newSDK(z).Send(0, 0, word(1))
 		case 1:
-			(sdk{z}).send(0, 1, data)
+			newSDK(z).Send(0, 1, data)
 		}
 	}
 	silence := func() {
@@ -147,18 +147,18 @@ func TestG502FramesOnly(t *testing.T) {
 	set := func() { mu.Lock(); s.Config.Maps[d.ID] = m; mu.Unlock() }
 	m.MouseAnimate = true
 	set()
-	prev := mouse.latest.Load()
+	prev := mouse.Latest()
 	if prev == nil || isBlack(prev[:]) {
 		t.Fatal("no initial frame")
 	}
 	silence()
-	if cur := mouse.latest.Load(); cur == nil || *cur == *prev {
+	if cur := mouse.Latest(); cur == nil || *cur == *prev {
 		t.Fatal("no animation")
 	}
 	m.Enabled = false
 	set()
 	silence()
-	if mouse.latest.Load() != nil {
+	if mouse.Latest() != nil {
 		t.Fatal("not stopped")
 	}
 }
@@ -181,7 +181,7 @@ func TestMouseAndKeyboardRouting(t *testing.T) {
 	triedRecovery = true
 	a, z := net.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- sdk{a}.run() }()
+	go func() { done <- newSDK(a).run() }()
 	defer func() {
 		z.Close()
 		a.Close()
@@ -208,16 +208,16 @@ func TestMouseAndKeyboardRouting(t *testing.T) {
 		}
 		switch k {
 		case 0:
-			(sdk{z}).send(i, k, word(len(list)))
+			newSDK(z).Send(i, k, word(len(list)))
 		case 1:
-			(sdk{z}).send(i, k, list[i])
+			newSDK(z).Send(i, k, list[i])
 		case 1050:
 			if len(b) != 14 || isBlack(b) {
 				t.Fatal("keyboard frame")
 			}
 		}
 	}
-	if mouse.latest.Load() == nil {
+	if mouse.Latest() == nil {
 		t.Fatal("mouse frame")
 	}
 	mu.Lock()

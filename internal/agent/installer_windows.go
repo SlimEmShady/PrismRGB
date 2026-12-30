@@ -217,6 +217,9 @@ func prepare(remove bool) (bool, error) {
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return false, e
 	}
+	if err := backupBeforePreview(dir); err != nil {
+		return false, err
+	}
 	if p == "" {
 		if f, e := os.Stat(filepath.Join(dir, "config.json")); e == nil && !f.IsDir() {
 			return false, nil

@@ -222,6 +222,7 @@ func startReading(now time.Time, manual bool) string {
 		s.LastManual = now.UnixMilli()
 	}
 	s.Reading = true
+	changed()
 	s.ReadStarted = now.UnixMilli()
 	s.ReadError = ""
 	go readBatteries(want)
@@ -240,6 +241,7 @@ func readBatteries(want map[string]bool) {
 	mu.Lock()
 	defer mu.Unlock()
 	s.Reading = false
+	changed()
 	s.LastScan = time.Now().UnixMilli()
 	s.Found = len(report.Results)
 	s.ReadError = report.Error

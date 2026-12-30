@@ -22,6 +22,13 @@ jobs:
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
           go build -o /tmp/prism-test .
           SIM_EXE=/tmp/prism-test go test -race -count=1 ./...
+      - name: Check render allocations, benchmark the studio and repeat wake cycles
+        run: |
+          set -euo pipefail
+          go test -run '^TestAnimationBudget$' -bench '^BenchmarkStudio368$' -benchmem -count=3 ./internal/agent | tee /tmp/studio.txt
+          go test -race -count=10 -run '^(TestDisplayIdleMouseWake|TestStateSubscription|TestReconnectAndResize)$' ./internal/agent ./internal/openrgb
+          echo '### Studio benchmark with 368 LEDs' >> "$GITHUB_STEP_SUMMARY"
+          grep '^BenchmarkStudio' /tmp/studio.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Check the embedded interface in Chrome
         run: |
           set -euo pipefail
@@ -59,7 +66,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PrismRGB-Windows-x64
-          path: out/PrismRGB-Setup-1.5.1-x64.exe
+          path: out/PrismRGB-Setup-2.0.0-beta.1-x64.exe
           if-no-files-found: error
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v')
