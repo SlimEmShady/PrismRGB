@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, nextTick } from "vue";
 import {
   Download,
   Upload,
   Sun,
   Plus,
+  Copy,
+  LockKeyhole,
   Trash2,
   Keyboard,
   Mouse,
@@ -12,7 +14,7 @@ import {
   Palette,
   RefreshCw,
 } from "lucide-vue-next";
-import { presets } from "./presets";
+import ValueSlider from "./ValueSlider.vue";
 import { category } from "./deviceInfo";
 import { support, usable, download, shapes } from "./sharing";
 import type { State, Config, Device, Mapping, Profile } from "./types";
@@ -53,22 +55,66 @@ const gradient = computed(
     p.value.Palette.concat([...p.value.Palette].reverse()).join(",") +
     ")",
 );
-function preset(v: string[]) {
-  Object.assign(p.value, { Name: v[0], Palette: v.slice(1), Effect: "Vague" });
+const presets = computed(() => c.value.Profiles.filter((v) => v.Builtin));
+const personal = computed(() => c.value.Profiles.filter((v) => !v.Builtin));
+const full = computed(() => personal.value.length >= 64);
+const nameField = ref<HTMLInputElement>();
+const english = computed(() => c.value.Language === "en");
+function preset(profile: Profile) {
+  c.value.Index = c.value.Profiles.indexOf(profile);
   edit();
 }
-function add(profile: Profile) {
-  c.value.Profiles.push(profile);
-  c.value.Index = c.value.Profiles.length - 1;
-  edit();
+function uniqueName(name: string, suffix = "") {
+  const taken = new Set(
+    c.value.Profiles.map((v) => v.Name.trim().toLowerCase()),
+  );
+  for (let n = 1; ; n++) {
+    const end = suffix + (n === 1 ? "" : " " + n);
+    const candidate = name.slice(0, 32 - end.length).trimEnd() + end;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
 }
-function duplicate() {
-  add({
-    ...p.value,
-    Name: p.value.Name + " • copie",
-    Palette: [...p.value.Palette],
+function add(profile: Profile, suffix = "") {
+  if (full.value)
+    return emit("message", "Limite de 64 profils personnels atteinte");
+  const index = personal.value.length;
+  c.value.Profiles.splice(index, 0, {
+    ...profile,
+    Builtin: false,
+    Name: uniqueName(
+      profile.Name.trim() || (english.value ? "New profile" : "Nouveau profil"),
+      suffix,
+    ),
+    Palette: [...profile.Palette],
     App: "",
   });
+  c.value.Index = index;
+  edit();
+  nextTick(() => {
+    nameField.value?.focus();
+    nameField.value?.select();
+  });
+}
+function createProfile() {
+  add({
+    Name: "",
+    Effect: "Fixe",
+    Palette: ["#ffffff"],
+    Light: 80,
+    Sat: 100,
+    Angle: 0,
+    Speed: 14,
+    App: "",
+  });
+}
+function duplicate() {
+  add(p.value, english.value ? " · copy" : " · copie");
+}
+function remove() {
+  if (p.value.Builtin) return;
+  c.value.Profiles.splice(c.value.Index, 1);
+  c.value.Index = Math.max(0, c.value.Index - 1);
+  edit();
 }
 function exportFile() {
   const { Name, Effect, Palette, Speed, Light, Sat, Angle } = p.value;
@@ -78,8 +124,7 @@ async function importFile(e: Event) {
   const el = e.target as HTMLInputElement;
   try {
     if (!el.files?.length) return;
-    if (el.files[0].size > 65536 || c.value.Profiles.length >= 64)
-      throw Error();
+    if (el.files[0].size > 65536 || full.value) throw Error();
     const x = JSON.parse(await el.files[0].text());
     if (
       !Array.isArray(x.Palette) ||
@@ -171,18 +216,17 @@ async function importFile(e: Event) {
       <div class="actions themes">
         <button
           v-for="v in presets"
-          :key="v[0]"
+          :key="v.Name"
           translate="no"
           @click="preset(v)"
-          :class="{ active: p.Name === v[0] }"
+          :class="{ active: p === v }"
         >
           <i
             :style="{
-              background:
-                'linear-gradient(110deg,' + v.slice(1).join(',') + ')',
+              background: 'linear-gradient(110deg,' + v.Palette.join(',') + ')',
             }"
           ></i
-          >{{ v[0] }}
+          >{{ v.Name }}
         </button>
       </div>
       <label
@@ -237,24 +281,26 @@ async function importFile(e: Event) {
       </section>
       <section>
         <div class="row">
-          <h3>Ambiances</h3>
-          <span class="sub">Remplace la palette du profil</span>
+          <h3>Profils par défaut</h3>
+          <span class="sub"
+            >Sélectionne un profil sans écraser tes réglages</span
+          >
         </div>
         <div class="tiles">
           <button
             v-for="v in presets"
-            :key="v[0]"
+            :key="v.Name"
             translate="no"
             @click="preset(v)"
-            :class="{ chosen: p.Name === v[0] }"
+            :class="{ chosen: p === v }"
           >
             <b
               :style="{
                 background:
-                  'linear-gradient(115deg,' + v.slice(1).join(',') + ')',
+                  'linear-gradient(115deg,' + v.Palette.join(',') + ')',
               }"
             ></b
-            >{{ v[0] }}
+            >{{ v.Name }}
           </button>
         </div>
       </section>
@@ -317,87 +363,126 @@ async function importFile(e: Event) {
       <section>
         <div class="row">
           <h3><Palette /> Profil</h3>
-          <div class="actions">
-            <button @click="duplicate" title="Dupliquer"><Plus /></button
-            ><button
-              :disabled="c.Profiles.length === 1"
-              @click="
-                c.Profiles.splice(c.Index, 1);
-                c.Index = 0;
-                edit();
-              "
-              title="Supprimer"
-            >
-              <Trash2 />
-            </button>
-          </div>
-        </div>
-        <select v-model="c.Index">
-          <option translate="no" v-for="(v, i) in c.Profiles" :value="i">
-            {{ v.Name }}
-          </option>
-        </select>
-        <label>Nom<input v-model="p.Name" maxlength="32" /></label>
-        <label
-          >Effet<select v-model="p.Effect">
-            <option
-              :value="effect"
-              v-for="effect in ['Vague', 'Dégradé', 'Fixe', 'Respiration']"
-            >
-              {{ effect }}
-            </option>
-          </select></label
-        >
-        <div class="colors">
-          <input
-            v-for="(_, i) in p.Palette"
-            type="color"
-            v-model="p.Palette[i]"
-            :title="p.Palette[i]"
-          /><button
-            v-if="p.Palette.length < 12"
-            @click="
-              p.Palette.push('#ffffff');
-              edit();
-            "
-          >
-            +</button
-          ><button
-            v-if="p.Palette.length > 1"
-            @click="
-              p.Palette.pop();
-              edit();
-            "
-          >
-            −
+          <button @click="createProfile" :disabled="full">
+            <Plus />Créer un profil
           </button>
         </div>
-        <div class="sub" v-if="p.Effect === 'Fixe'">
-          La première couleur est utilisée.
+        <select v-model="c.Index" aria-label="Profil">
+          <optgroup
+            v-if="personal.length"
+            :label="english ? 'My profiles' : 'Mes profils'"
+          >
+            <option
+              translate="no"
+              v-for="(v, i) in personal"
+              :key="i"
+              :value="i"
+            >
+              {{ v.Name }}
+            </option>
+          </optgroup>
+          <optgroup
+            :label="english ? 'Default profiles' : 'Profils par défaut'"
+          >
+            <option
+              translate="no"
+              v-for="(v, i) in presets"
+              :key="v.Name"
+              :value="personal.length + i"
+            >
+              {{ v.Name }}
+            </option>
+          </optgroup>
+        </select>
+        <div class="row profile-actions">
+          <small v-if="p.Builtin"><LockKeyhole />Profil verrouillé</small>
+          <button @click="duplicate" :disabled="full"><Copy />Dupliquer</button>
+          <button v-if="!p.Builtin" @click="remove" title="Supprimer">
+            <Trash2 />Supprimer
+          </button>
         </div>
+        <p v-if="full">Limite de 64 profils personnels atteinte</p>
+        <fieldset :disabled="p.Builtin" :key="c.Index">
+          <label v-if="!p.Builtin"
+            >Nom<input
+              ref="nameField"
+              v-model="p.Name"
+              maxlength="32"
+              @blur="
+                if (!p.Name.trim()) {
+                  p.Name = uniqueName(
+                    english ? 'New profile' : 'Nouveau profil',
+                  );
+                  edit();
+                }
+              "
+          /></label>
+          <label
+            >Effet<select v-model="p.Effect">
+              <option
+                :value="effect"
+                v-for="effect in ['Vague', 'Dégradé', 'Fixe', 'Respiration']"
+              >
+                {{ effect }}
+              </option>
+            </select></label
+          >
+          <div class="colors">
+            <input
+              v-for="(_, i) in p.Palette"
+              type="color"
+              v-model="p.Palette[i]"
+              :title="p.Palette[i]"
+            /><button
+              v-if="p.Palette.length < 12"
+              @click="
+                p.Palette.push('#ffffff');
+                edit();
+              "
+            >
+              +</button
+            ><button
+              v-if="p.Palette.length > 1"
+              @click="
+                p.Palette.pop();
+                edit();
+              "
+            >
+              −
+            </button>
+          </div>
+          <div class="sub" v-if="p.Effect === 'Fixe'">
+            La première couleur est utilisée.
+          </div>
+        </fieldset>
       </section>
       <section>
         <h3><Sun /> Réglages de l’effet</h3>
-        <template v-for="[key, name, max, unit] in sliders"
-          ><div
-            class="slider"
-            v-if="
-              key !== 'Speed' || ['Vague', 'Respiration'].includes(p.Effect)
-            "
-          >
-            <div class="row">
-              {{ name }}<span>{{ p[key] }}{{ unit }}</span>
-            </div>
-            <input type="range" :max="max" v-model.number="p[key]" /></div
-        ></template>
-        <label
-          >Jeu au premier plan<input
-            v-model="p.App"
-            placeholder="Le Mans Ultimate.exe"
-        /></label>
+        <fieldset :disabled="p.Builtin" :key="c.Index">
+          <template v-for="[key, name, max, unit] in sliders" :key="key">
+            <ValueSlider
+              v-if="
+                key !== 'Speed' || ['Vague', 'Respiration'].includes(p.Effect)
+              "
+              v-model="p[key]"
+              :label="name"
+              :max="max"
+              :unit="unit"
+              @edit="edit"
+            />
+          </template>
+          <label
+            >Jeu au premier plan<input
+              v-model="p.App"
+              placeholder="Le Mans Ultimate.exe"
+          /></label>
+        </fieldset>
         <div class="actions">
           <button @click="exportFile"><Download />Exporter</button
-          ><button @click="($refs.file as HTMLInputElement).click()">
+          ><button
+            :disabled="full"
+            @click="($refs.file as HTMLInputElement).click()"
+          >
             <Upload />Importer</button
           ><input
             hidden

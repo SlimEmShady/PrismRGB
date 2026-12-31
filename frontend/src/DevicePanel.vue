@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, toRefs } from "vue";
 import { Check } from "lucide-vue-next";
+import ValueSlider from "./ValueSlider.vue";
 import Board from "./Board.vue";
 import MouseLighting from "./MouseLighting.vue";
 import { category } from "./deviceInfo";
@@ -275,17 +276,17 @@ function assign(name: string) {
             </option>
           </select></label
         >
-        <div class="slider" v-for="[key, title] in dimensions">
-          <div class="row">
-            {{ title }}<span>{{ m[key] }}</span>
-          </div>
-          <input
-            type="range"
-            :min="['Height', 'Width'].includes(key) ? 5 : 0"
-            :max="key === 'Rotation' ? 360 : 100"
-            v-model.number="m[key]"
-          />
-        </div>
+        <ValueSlider
+          v-for="[key, title] in dimensions"
+          :key="device.ID + key"
+          :label="title"
+          :min="['Height', 'Width'].includes(key) ? 5 : 0"
+          :max="key === 'Rotation' ? 360 : 100"
+          :increment="key === 'Rotation' ? 18 : 1"
+          :unit="key === 'Rotation' ? '°' : '%'"
+          v-model="m[key]"
+          @edit="edit"
+        />
         <label v-if="device.Direct && device.Count > 1"
           >Inverser les LED<input type="checkbox" v-model="m.Reverse"
         /></label>

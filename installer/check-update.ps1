@@ -28,7 +28,7 @@ function Invoke-PrismSetup {
 
 $initialProfile = (Get-FileHash "$dir\config.json").Hash
 $first = Invoke-PrismSetup
-if ($first.Version -like '*-beta.*' -and (Get-FileHash "$dir\config.pre-v2.json").Hash -ne $initialProfile) {
+if ($first.Version -like '*-beta.*' -and (Get-FileHash "$dir\config.pre-v2.1.json").Hash -ne $initialProfile) {
     throw 'Preview installer did not preserve the initial configuration'
 }
 if (!(Test-Path "$dir\last-login.txt")) { throw "Silent install should start the background agent" }
@@ -46,7 +46,7 @@ $summary = 'Background agent on Windows, no hardware or UI. CPU {0:N3}% of machi
 Write-Host $summary
 if ($env:GITHUB_STEP_SUMMARY) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary }
 $second = Invoke-PrismSetup
-if ($second.Version -like '*-beta.*' -and (Get-FileHash "$dir\config.pre-v2.json").Hash -ne $initialProfile) {
+if ($second.Version -like '*-beta.*' -and (Get-FileHash "$dir\config.pre-v2.1.json").Hash -ne $initialProfile) {
     throw 'Preview reinstall replaced the initial backup'
 }
 if (Test-Path "$dir\last-login.txt") { throw "Update incorrectly recorded a Windows login" }

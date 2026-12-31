@@ -66,7 +66,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 		startWindows()
 	case "/api/save":
 		var c Config
-		if json.Unmarshal(body, &c) != nil || !c.valid() {
+		if json.Unmarshal(body, &c) != nil || !c.valid() || !c.hasDefaults() {
 			http.Error(w, "Réglages invalides", 400)
 			return
 		}
