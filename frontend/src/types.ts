@@ -1,5 +1,6 @@
 export type Profile = {
   Builtin?: boolean;
+  Favorite?: boolean;
   Name: string;
   Effect: string;
   Palette: string[];

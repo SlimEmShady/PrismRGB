@@ -66,7 +66,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PrismRGB-Windows-x64
-          path: out/PrismRGB-Setup-2.1.0-beta.2-x64.exe
+          path: out/PrismRGB-Setup-2.1.0-beta.3-x64.exe
           if-no-files-found: error
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v')

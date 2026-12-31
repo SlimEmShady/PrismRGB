@@ -4,6 +4,7 @@ import {
   Download,
   Upload,
   Sun,
+  Star,
   Plus,
   Copy,
   LockKeyhole,
@@ -55,14 +56,41 @@ const gradient = computed(
     p.value.Palette.concat([...p.value.Palette].reverse()).join(",") +
     ")",
 );
-const presets = computed(() => c.value.Profiles.filter((v) => v.Builtin));
-const personal = computed(() => c.value.Profiles.filter((v) => !v.Builtin));
+const english = computed(() => c.value.Language === "en");
+// Sort only the view. Config.Index and app matching use the original order.
+const entries = computed(() =>
+  c.value.Profiles.map((profile, index) => ({ profile, index })).sort(
+    (a, b) => Number(!!b.profile.Favorite) - Number(!!a.profile.Favorite),
+  ),
+);
+const presets = computed(() => entries.value.filter((v) => v.profile.Builtin));
+const personal = computed(() =>
+  entries.value.filter((v) => !v.profile.Builtin),
+);
+const groups = computed(() =>
+  [
+    {
+      id: "personal",
+      title: english.value ? "My profiles" : "Mes profils",
+      items: personal.value,
+    },
+    {
+      id: "defaults",
+      title: english.value ? "Default profiles" : "Profils par défaut",
+      items: presets.value,
+    },
+  ].filter((group) => group.items.length),
+);
 const full = computed(() => personal.value.length >= 64);
 const nameField = ref<HTMLInputElement>();
-const english = computed(() => c.value.Language === "en");
-function preset(profile: Profile) {
-  c.value.Index = c.value.Profiles.indexOf(profile);
+function selectProfile(index: number) {
+  c.value.Index = index;
   edit();
+}
+function swatch(v: Profile) {
+  return v.Effect === "Fixe" || v.Palette.length === 1
+    ? v.Palette[0]
+    : "linear-gradient(115deg," + v.Palette.join(",") + ")";
 }
 function uniqueName(name: string, suffix = "") {
   const taken = new Set(
@@ -81,6 +109,7 @@ function add(profile: Profile, suffix = "") {
   c.value.Profiles.splice(index, 0, {
     ...profile,
     Builtin: false,
+    Favorite: false,
     Name: uniqueName(
       profile.Name.trim() || (english.value ? "New profile" : "Nouveau profil"),
       suffix,
@@ -215,10 +244,10 @@ async function importFile(e: Event) {
       </p>
       <div class="actions themes">
         <button
-          v-for="v in presets"
+          v-for="{ profile: v, index } in presets"
           :key="v.Name"
           translate="no"
-          @click="preset(v)"
+          @click="selectProfile(index)"
           :class="{ active: p === v }"
         >
           <i
@@ -279,29 +308,51 @@ async function importFile(e: Event) {
           }"
         ></div>
       </section>
-      <section>
+      <section v-for="group in groups" :key="group.id">
         <div class="row">
-          <h3>Profils par défaut</h3>
-          <span class="sub"
+          <h3 translate="no">{{ group.title }}</h3>
+          <span v-if="group.id === 'defaults'" class="sub"
             >Sélectionne un profil sans écraser tes réglages</span
           >
         </div>
         <div class="tiles">
-          <button
-            v-for="v in presets"
-            :key="v.Name"
-            translate="no"
-            @click="preset(v)"
-            :class="{ chosen: p === v }"
+          <div
+            class="profile-tile"
+            v-for="{ profile: v, index } in group.items"
+            :key="index"
           >
-            <b
-              :style="{
-                background:
-                  'linear-gradient(115deg,' + v.Palette.join(',') + ')',
-              }"
-            ></b
-            >{{ v.Name }}
-          </button>
+            <button
+              translate="no"
+              @click="selectProfile(index)"
+              :class="{ chosen: c.Index === index }"
+              :aria-pressed="c.Index === index"
+              :title="v.Name"
+            >
+              <b :style="{ background: swatch(v) }"></b>
+              <span>{{ v.Name }}</span>
+            </button>
+            <label
+              class="favorite"
+              translate="no"
+              :title="
+                v.Favorite
+                  ? english
+                    ? 'Remove from favorites'
+                    : 'Retirer des favoris'
+                  : english
+                    ? 'Add to favorites'
+                    : 'Ajouter aux favoris'
+              "
+            >
+              <input
+                type="checkbox"
+                v-model="v.Favorite"
+                @input.stop
+                :aria-label="(english ? 'Favorite · ' : 'Favori · ') + v.Name"
+              />
+              <Star aria-hidden="true" />
+            </label>
+          </div>
         </div>
       </section>
       <section>
@@ -369,28 +420,17 @@ async function importFile(e: Event) {
         </div>
         <select v-model="c.Index" aria-label="Profil">
           <optgroup
-            v-if="personal.length"
-            :label="english ? 'My profiles' : 'Mes profils'"
+            v-for="group in groups"
+            :key="group.id"
+            :label="group.title"
           >
             <option
               translate="no"
-              v-for="(v, i) in personal"
-              :key="i"
-              :value="i"
+              v-for="{ profile: v, index } in group.items"
+              :key="index"
+              :value="index"
             >
-              {{ v.Name }}
-            </option>
-          </optgroup>
-          <optgroup
-            :label="english ? 'Default profiles' : 'Profils par défaut'"
-          >
-            <option
-              translate="no"
-              v-for="(v, i) in presets"
-              :key="v.Name"
-              :value="personal.length + i"
-            >
-              {{ v.Name }}
+              {{ v.Favorite ? "★ " : "" }}{{ v.Name }}
             </option>
           </optgroup>
         </select>

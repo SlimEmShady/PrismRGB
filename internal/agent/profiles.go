@@ -24,6 +24,7 @@ var defaults = []Style{
 	preset("Synthwave", "#21004e", "#fe17b6", "#ff7952", "#ffe367"),
 }
 
+// Favorite is a user preference, independent of protected effect settings.
 func sameProfile(a, b Style) bool {
 	return a.Name == b.Name && a.Effect == b.Effect && a.App == b.App &&
 		a.Speed == b.Speed && a.Light == b.Light && a.Sat == b.Sat && a.Angle == b.Angle &&
@@ -37,6 +38,7 @@ func (c *Config) restoreProfiles() {
 	legacy := !slices.ContainsFunc(c.Profiles, func(p Style) bool { return p.Builtin })
 	personal := make([]Style, 0, len(c.Profiles))
 	selected := -1
+	favorites := make([]bool, len(defaults))
 	active := c.Index
 	for i, p := range c.Profiles {
 		if legacy || p.Builtin {
@@ -46,6 +48,9 @@ func (c *Config) restoreProfiles() {
 				}
 				return sameProfile(p, d)
 			})
+			if match >= 0 && p.Favorite {
+				favorites[match] = true
+			}
 			if match >= 0 || p.Builtin {
 				if i == active {
 					selected = max(0, match)
@@ -61,7 +66,8 @@ func (c *Config) restoreProfiles() {
 	if selected >= 0 {
 		c.Index = len(personal) + selected
 	}
-	for _, d := range defaults {
+	for i, d := range defaults {
+		d.Favorite = favorites[i]
 		d.Palette = slices.Clone(d.Palette)
 		personal = append(personal, d)
 	}
