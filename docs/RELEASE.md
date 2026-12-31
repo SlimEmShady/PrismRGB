@@ -1,21 +1,21 @@
-## PrismRGB 2.0.0 · Windows x64
+## PrismRGB 2.1.0 · Windows x64
 
 ### English
 
-- Reworked the lighting renderer around compiled palettes and LED positions, with reusable render buffers.
-- Separated OpenRGB transport, G502 HID++ lighting control and Windows input tracking to make device handling easier to maintain and isolate failures.
-- Improved device wake and reconnect handling, with repeated automated coverage for sleep and reconnect cycles.
-- Split the Vue interface into focused components, pause hidden layout previews and improve state synchronization.
-- Added on-demand CPU and memory usage for the Windows agent.
+- Create or duplicate a profile in the Studio. My profiles appears above the 15 default profiles as soon as you have a personal profile.
+- Star your favorites to put them first in each section and in the profile selector.
+- Adjust the effect, brightness, saturation, speed and direction of default profiles. Your settings are saved and you can reset them at any time.
+- Changing, adding or removing a color in a default profile creates a personal copy with your settings and preserves the original palette.
+- Enter a precise value next to any slider. In Layout, the rotation slider moves in 5° steps and the number field accepts individual degrees.
 
 The Windows installer is unsigned.
 
 ### Français
 
-- Moteur d’éclairage réorganisé autour de palettes et positions LED compilées, avec réutilisation des buffers de rendu.
-- Transport OpenRGB, pilotage HID++ de la G502 et suivi des entrées Windows séparés pour faciliter la maintenance et isoler les défaillances.
-- Reconnexion et réveil des périphériques améliorés, avec des tests automatisés répétés sur les cycles de veille et de reconnexion.
-- Interface Vue découpée en composants dédiés, mise en pause de l’aperçu de disposition masqué et synchronisation de l’état améliorée.
-- Affichage à la demande du CPU et de la mémoire utilisés par l’agent Windows.
+- Crée ou duplique un profil dans le Studio. La section « Mes profils » apparaît au-dessus des 15 profils par défaut dès que tu as un profil personnel.
+- Clique sur l’étoile pour placer tes favoris en tête de chaque section et de la liste déroulante.
+- Ajuste l’effet, la luminosité, la saturation, la vitesse et la direction des profils par défaut. Les réglages sont enregistrés et tu peux rétablir les valeurs d’origine.
+- Modifier, ajouter ou retirer une couleur dans un profil par défaut crée une copie personnelle avec tes réglages. La palette d’origine reste disponible.
+- Saisis une valeur à côté de chaque curseur. Dans Disposition, la rotation avance par pas de 5° et le champ numérique permet de régler l’angle au degré près.
 
 L’installateur Windows n’est pas signé.
