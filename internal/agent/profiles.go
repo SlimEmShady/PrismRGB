@@ -30,19 +30,30 @@ func sameProfile(a, b Style) bool {
 		slices.Equal(a.Palette, b.Palette)
 }
 
-// Personal profiles stay first, preserving their order and application priority.
-// Only collapse an unchanged legacy starter. A name match alone is insufficient.
+// Keep personal profiles in order for foreground app matching. V2 stored
+// the selected preset inline without a flag. Only an exact match is safe
+// to fold into the catalog, and only when migrating a legacy file.
 func (c *Config) restoreProfiles() {
+	legacy := !slices.ContainsFunc(c.Profiles, func(p Style) bool { return p.Builtin })
 	personal := make([]Style, 0, len(c.Profiles))
 	selected := -1
+	active := c.Index
 	for i, p := range c.Profiles {
-		if p.Builtin || (len(c.Profiles) == 1 && sameProfile(p, defaults[0])) {
-			if i == c.Index {
-				selected = max(0, slices.IndexFunc(defaults, func(d Style) bool { return d.Name == p.Name }))
+		if legacy || p.Builtin {
+			match := slices.IndexFunc(defaults, func(d Style) bool {
+				if p.Builtin {
+					return p.Name == d.Name
+				}
+				return sameProfile(p, d)
+			})
+			if match >= 0 || p.Builtin {
+				if i == active {
+					selected = max(0, match)
+				}
+				continue
 			}
-			continue
 		}
-		if i == c.Index {
+		if i == active {
 			c.Index = len(personal)
 		}
 		personal = append(personal, p)
