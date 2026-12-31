@@ -138,6 +138,7 @@ type State struct {
 	ProbeZone, ProbeLED           int
 	Until                         int64
 	Ages                          map[string]int64
+	DefaultEffect                 effectSettings
 	Config                        Config
 	Devices                       []Device
 	Inputs                        map[string]Input
@@ -269,6 +270,7 @@ func Run() {
 	os.Chdir(filepath.Dir(exe))
 	s.Batteries = map[string]Battery{}
 	s.Version = version
+	s.DefaultEffect = defaultEffect
 	s.Instance = fmt.Sprint(os.Getpid(), "-", time.Now().UnixNano())
 	s.Anchors = anchors
 	if len(os.Args) > 1 && os.Args[1] == "--relaunch" {

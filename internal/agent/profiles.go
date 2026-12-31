@@ -2,8 +2,33 @@ package agent
 
 import "slices"
 
+type effectSettings struct {
+	Effect                   string
+	Speed, Light, Sat, Angle int
+}
+
+var defaultEffect = effectSettings{Effect: "Vague", Speed: 14, Light: 80, Sat: 100}
+
+func settingsOf(p Style) effectSettings {
+	return effectSettings{p.Effect, p.Speed, p.Light, p.Sat, p.Angle}
+}
+
+func (e effectSettings) valid() bool {
+	switch e.Effect {
+	case "Vague", "Dégradé", "Fixe", "Respiration":
+		return e.Speed >= 0 && e.Speed <= 100 && e.Angle >= 0 && e.Angle <= 360 && e.Light >= 0 && e.Light <= 100 && e.Sat >= 0 && e.Sat <= 100
+	}
+	return false
+}
+
+func (e effectSettings) applyTo(p *Style) {
+	p.Effect, p.Speed, p.Light, p.Sat, p.Angle = e.Effect, e.Speed, e.Light, e.Sat, e.Angle
+}
+
 func preset(name string, colors ...string) Style {
-	return Style{Builtin: true, Name: name, Effect: "Vague", Palette: colors, Speed: 14, Light: 80, Sat: 100}
+	p := Style{Builtin: true, Name: name, Palette: colors}
+	defaultEffect.applyTo(&p)
+	return p
 }
 
 var defaults = []Style{
@@ -24,11 +49,10 @@ var defaults = []Style{
 	preset("Synthwave", "#21004e", "#fe17b6", "#ff7952", "#ffe367"),
 }
 
-// Favorite is a user preference, independent of protected effect settings.
-func sameProfile(a, b Style) bool {
-	return a.Name == b.Name && a.Effect == b.Effect && a.App == b.App &&
-		a.Speed == b.Speed && a.Light == b.Light && a.Sat == b.Sat && a.Angle == b.Angle &&
-		slices.Equal(a.Palette, b.Palette)
+// A built-in's identity and palette are fixed. Its effect, app and favorite
+// are local preferences. A legacy profile must match every setting.
+func samePalette(a, b Style) bool {
+	return a.Name == b.Name && slices.Equal(a.Palette, b.Palette)
 }
 
 // Keep personal profiles in order for foreground app matching. V2 stored
@@ -38,7 +62,7 @@ func (c *Config) restoreProfiles() {
 	legacy := !slices.ContainsFunc(c.Profiles, func(p Style) bool { return p.Builtin })
 	personal := make([]Style, 0, len(c.Profiles))
 	selected := -1
-	favorites := make([]bool, len(defaults))
+	catalog := slices.Clone(defaults)
 	active := c.Index
 	for i, p := range c.Profiles {
 		if legacy || p.Builtin {
@@ -46,10 +70,15 @@ func (c *Config) restoreProfiles() {
 				if p.Builtin {
 					return p.Name == d.Name
 				}
-				return sameProfile(p, d)
+				return samePalette(p, d) && settingsOf(p) == settingsOf(d) && p.App == d.App
 			})
-			if match >= 0 && p.Favorite {
-				favorites[match] = true
+			if match >= 0 {
+				d := &catalog[match]
+				d.Favorite = p.Favorite
+				d.App = p.App
+				if settings := settingsOf(p); settings.valid() {
+					settings.applyTo(d)
+				}
 			}
 			if match >= 0 || p.Builtin {
 				if i == active {
@@ -66,8 +95,7 @@ func (c *Config) restoreProfiles() {
 	if selected >= 0 {
 		c.Index = len(personal) + selected
 	}
-	for i, d := range defaults {
-		d.Favorite = favorites[i]
+	for _, d := range catalog {
 		d.Palette = slices.Clone(d.Palette)
 		personal = append(personal, d)
 	}
@@ -80,7 +108,10 @@ func (c Config) hasDefaults() bool {
 		return false
 	}
 	for i, p := range c.Profiles {
-		if p.Builtin != (i >= n) || (p.Builtin && !sameProfile(p, defaults[i-n])) {
+		if p.Builtin != (i >= n) {
+			return false
+		}
+		if p.Builtin && (!samePalette(p, defaults[i-n]) || !settingsOf(p).valid()) {
 			return false
 		}
 	}

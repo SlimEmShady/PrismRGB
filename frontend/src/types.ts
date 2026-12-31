@@ -168,6 +168,7 @@ export type State = {
   Version: string;
   Instance: string;
   Anchors: Record<string, [number, number]>;
+  DefaultEffect: Pick<Profile, "Effect" | "Speed" | "Light" | "Sat" | "Angle">;
   Config: Config;
   Ages: Record<string, number>;
   Phase: number;

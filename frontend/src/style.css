@@ -273,6 +273,7 @@ h3 svg,
   margin: 0;
   display: grid;
   place-items: center;
+  place-content: center;
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -436,10 +437,6 @@ aside fieldset {
   border: 0;
   min-width: 0;
 }
-aside fieldset:disabled input,
-aside fieldset:disabled select {
-  cursor: default;
-}
 .profile-actions {
   margin-top: 12px;
   flex-wrap: wrap;
@@ -447,9 +444,6 @@ aside fieldset:disabled select {
 .profile-actions button {
   flex: 1;
   padding: 8px;
-}
-.profile-actions small {
-  flex: 1;
 }
 .slider input[type="range"] {
   width: 100%;

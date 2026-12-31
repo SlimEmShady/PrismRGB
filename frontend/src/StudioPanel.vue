@@ -7,7 +7,7 @@ import {
   Star,
   Plus,
   Copy,
-  LockKeyhole,
+  RotateCcw,
   Trash2,
   Keyboard,
   Mouse,
@@ -102,7 +102,7 @@ function uniqueName(name: string, suffix = "") {
     if (!taken.has(candidate.toLowerCase())) return candidate;
   }
 }
-function add(profile: Profile, suffix = "") {
+function add(profile: Profile, suffix = "", focusName = true) {
   if (full.value)
     return emit("message", "Limite de 64 profils personnels atteinte");
   const index = personal.value.length;
@@ -119,10 +119,11 @@ function add(profile: Profile, suffix = "") {
   });
   c.value.Index = index;
   edit();
-  nextTick(() => {
-    nameField.value?.focus();
-    nameField.value?.select();
-  });
+  if (focusName)
+    nextTick(() => {
+      nameField.value?.focus();
+      nameField.value?.select();
+    });
 }
 function createProfile() {
   add({
@@ -136,8 +137,39 @@ function createProfile() {
     App: "",
   });
 }
+const copySuffix = computed(() => (english.value ? " · copy" : " · copie"));
 function duplicate() {
-  add(p.value, english.value ? " · copy" : " · copie");
+  add(p.value, copySuffix.value);
+}
+// Keep the native color picker mounted and focused throughout a drag.
+// Only the first actual palette change on a preset needs a new profile.
+function setPalette(colors: string[]) {
+  if (p.value.Builtin) {
+    add({ ...p.value, Palette: colors }, copySuffix.value, false);
+  } else {
+    p.value.Palette = colors;
+    edit();
+  }
+}
+function setColor(index: number, event: Event) {
+  const color = (event.target as HTMLInputElement).value;
+  const colors = p.value.Palette;
+  if (!colors[index] || colors[index].toLowerCase() === color.toLowerCase())
+    return;
+  setPalette(colors.map((v, i) => (i === index ? color : v)));
+}
+const adjusted = computed(() => {
+  const defaults = props.st.DefaultEffect;
+  return (
+    p.value.Builtin &&
+    defaults &&
+    (p.value.Effect !== defaults.Effect ||
+      sliders.some(([key]) => p.value[key] !== defaults[key]))
+  );
+});
+function resetEffect() {
+  Object.assign(p.value, props.st.DefaultEffect);
+  edit();
 }
 function remove() {
   if (p.value.Builtin) return;
@@ -435,14 +467,20 @@ async function importFile(e: Event) {
           </optgroup>
         </select>
         <div class="row profile-actions">
-          <small v-if="p.Builtin"><LockKeyhole />Profil verrouillé</small>
+          <button
+            v-if="adjusted"
+            @click="resetEffect"
+            title="Rétablir les réglages de l’effet"
+          >
+            <RotateCcw />Réinitialiser
+          </button>
           <button @click="duplicate" :disabled="full"><Copy />Dupliquer</button>
           <button v-if="!p.Builtin" @click="remove" title="Supprimer">
             <Trash2 />Supprimer
           </button>
         </div>
         <p v-if="full">Limite de 64 profils personnels atteinte</p>
-        <fieldset :disabled="p.Builtin" :key="c.Index">
+        <fieldset>
           <label v-if="!p.Builtin"
             >Nom<input
               ref="nameField"
@@ -469,27 +507,32 @@ async function importFile(e: Event) {
           >
           <div class="colors">
             <input
-              v-for="(_, i) in p.Palette"
+              v-for="(color, i) in p.Palette"
+              :key="i"
               type="color"
-              v-model="p.Palette[i]"
-              :title="p.Palette[i]"
-            /><button
+              :value="color"
+              :title="color"
+              :disabled="p.Builtin && full"
+              @input.stop="setColor(i, $event)"
+              @change.stop="setColor(i, $event)"
+            />
+            <button
               v-if="p.Palette.length < 12"
-              @click="
-                p.Palette.push('#ffffff');
-                edit();
-              "
+              :disabled="p.Builtin && full"
+              @click="setPalette([...p.Palette, '#ffffff'])"
             >
-              +</button
-            ><button
+              +
+            </button>
+            <button
               v-if="p.Palette.length > 1"
-              @click="
-                p.Palette.pop();
-                edit();
-              "
+              :disabled="p.Builtin && full"
+              @click="setPalette(p.Palette.slice(0, -1))"
             >
               −
             </button>
+          </div>
+          <div class="sub" v-if="p.Builtin && !full">
+            Modifier la palette crée une copie dans Mes profils.
           </div>
           <div class="sub" v-if="p.Effect === 'Fixe'">
             La première couleur est utilisée.
@@ -498,7 +541,7 @@ async function importFile(e: Event) {
       </section>
       <section>
         <h3><Sun /> Réglages de l’effet</h3>
-        <fieldset :disabled="p.Builtin" :key="c.Index">
+        <fieldset :key="c.Index">
           <template v-for="[key, name, max, unit] in sliders" :key="key">
             <ValueSlider
               v-if="
