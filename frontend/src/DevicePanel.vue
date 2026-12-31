@@ -282,7 +282,7 @@ function assign(name: string) {
           :label="title"
           :min="['Height', 'Width'].includes(key) ? 5 : 0"
           :max="key === 'Rotation' ? 360 : 100"
-          :increment="key === 'Rotation' ? 18 : 1"
+          :increment="key === 'Rotation' ? 5 : 1"
           :unit="key === 'Rotation' ? '°' : '%'"
           v-model="m[key]"
           @edit="edit"
