@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, nextTick } from "vue";
 import {
   Download,
   Upload,
   Sun,
+  Star,
   Plus,
+  Copy,
+  RotateCcw,
   Trash2,
   Keyboard,
   Mouse,
@@ -12,7 +15,7 @@ import {
   Palette,
   RefreshCw,
 } from "lucide-vue-next";
-import { presets } from "./presets";
+import ValueSlider from "./ValueSlider.vue";
 import { category } from "./deviceInfo";
 import { support, usable, download, shapes } from "./sharing";
 import type { State, Config, Device, Mapping, Profile } from "./types";
@@ -53,22 +56,126 @@ const gradient = computed(
     p.value.Palette.concat([...p.value.Palette].reverse()).join(",") +
     ")",
 );
-function preset(v: string[]) {
-  Object.assign(p.value, { Name: v[0], Palette: v.slice(1), Effect: "Vague" });
+const english = computed(() => c.value.Language === "en");
+// Sort only the view. Config.Index and app matching use the original order.
+const entries = computed(() =>
+  c.value.Profiles.map((profile, index) => ({ profile, index })).sort(
+    (a, b) => Number(!!b.profile.Favorite) - Number(!!a.profile.Favorite),
+  ),
+);
+const presets = computed(() => entries.value.filter((v) => v.profile.Builtin));
+const personal = computed(() =>
+  entries.value.filter((v) => !v.profile.Builtin),
+);
+const groups = computed(() =>
+  [
+    {
+      id: "personal",
+      title: english.value ? "My profiles" : "Mes profils",
+      items: personal.value,
+    },
+    {
+      id: "defaults",
+      title: english.value ? "Default profiles" : "Profils par défaut",
+      items: presets.value,
+    },
+  ].filter((group) => group.items.length),
+);
+const full = computed(() => personal.value.length >= 64);
+const nameField = ref<HTMLInputElement>();
+function selectProfile(index: number) {
+  c.value.Index = index;
   edit();
 }
-function add(profile: Profile) {
-  c.value.Profiles.push(profile);
-  c.value.Index = c.value.Profiles.length - 1;
-  edit();
+function swatch(v: Profile) {
+  return v.Effect === "Fixe" || v.Palette.length === 1
+    ? v.Palette[0]
+    : "linear-gradient(115deg," + v.Palette.join(",") + ")";
 }
-function duplicate() {
-  add({
-    ...p.value,
-    Name: p.value.Name + " • copie",
-    Palette: [...p.value.Palette],
+function uniqueName(name: string, suffix = "") {
+  const taken = new Set(
+    c.value.Profiles.map((v) => v.Name.trim().toLowerCase()),
+  );
+  for (let n = 1; ; n++) {
+    const end = suffix + (n === 1 ? "" : " " + n);
+    const candidate = name.slice(0, 32 - end.length).trimEnd() + end;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+function add(profile: Profile, suffix = "", focusName = true) {
+  if (full.value)
+    return emit("message", "Limite de 64 profils personnels atteinte");
+  const index = personal.value.length;
+  c.value.Profiles.splice(index, 0, {
+    ...profile,
+    Builtin: false,
+    Favorite: false,
+    Name: uniqueName(
+      profile.Name.trim() || (english.value ? "New profile" : "Nouveau profil"),
+      suffix,
+    ),
+    Palette: [...profile.Palette],
     App: "",
   });
+  c.value.Index = index;
+  edit();
+  if (focusName)
+    nextTick(() => {
+      nameField.value?.focus();
+      nameField.value?.select();
+    });
+}
+function createProfile() {
+  add({
+    Name: "",
+    Effect: "Fixe",
+    Palette: ["#ffffff"],
+    Light: 80,
+    Sat: 100,
+    Angle: 0,
+    Speed: 14,
+    App: "",
+  });
+}
+const copySuffix = computed(() => (english.value ? " · copy" : " · copie"));
+function duplicate() {
+  add(p.value, copySuffix.value);
+}
+// Keep the native color picker mounted and focused throughout a drag.
+// Only the first actual palette change on a preset needs a new profile.
+function setPalette(colors: string[]) {
+  if (p.value.Builtin) {
+    add({ ...p.value, Palette: colors }, copySuffix.value, false);
+  } else {
+    p.value.Palette = colors;
+    edit();
+  }
+}
+function setColor(index: number, event: Event) {
+  const color = (event.target as HTMLInputElement).value;
+  const colors = p.value.Palette;
+  if (!colors[index] || colors[index].toLowerCase() === color.toLowerCase())
+    return;
+  setPalette(colors.map((v, i) => (i === index ? color : v)));
+}
+const adjusted = computed(() => {
+  const defaults = props.st.DefaultEffect;
+  return (
+    p.value.Builtin &&
+    defaults &&
+    (p.value.Effect !== defaults.Effect ||
+      sliders.some(([key]) => p.value[key] !== defaults[key]))
+  );
+});
+function resetEffect() {
+  Object.assign(p.value, props.st.DefaultEffect);
+  edit();
+}
+function remove() {
+  if (p.value.Builtin) return;
+  c.value.Profiles.splice(c.value.Index, 1);
+  c.value.Index = Math.max(0, c.value.Index - 1);
+  edit();
 }
 function exportFile() {
   const { Name, Effect, Palette, Speed, Light, Sat, Angle } = p.value;
@@ -78,8 +185,7 @@ async function importFile(e: Event) {
   const el = e.target as HTMLInputElement;
   try {
     if (!el.files?.length) return;
-    if (el.files[0].size > 65536 || c.value.Profiles.length >= 64)
-      throw Error();
+    if (el.files[0].size > 65536 || full.value) throw Error();
     const x = JSON.parse(await el.files[0].text());
     if (
       !Array.isArray(x.Palette) ||
@@ -170,19 +276,18 @@ async function importFile(e: Event) {
       </p>
       <div class="actions themes">
         <button
-          v-for="v in presets"
-          :key="v[0]"
+          v-for="{ profile: v, index } in presets"
+          :key="v.Name"
           translate="no"
-          @click="preset(v)"
-          :class="{ active: p.Name === v[0] }"
+          @click="selectProfile(index)"
+          :class="{ active: p === v }"
         >
           <i
             :style="{
-              background:
-                'linear-gradient(110deg,' + v.slice(1).join(',') + ')',
+              background: 'linear-gradient(110deg,' + v.Palette.join(',') + ')',
             }"
           ></i
-          >{{ v[0] }}
+          >{{ v.Name }}
         </button>
       </div>
       <label
@@ -235,27 +340,51 @@ async function importFile(e: Event) {
           }"
         ></div>
       </section>
-      <section>
+      <section v-for="group in groups" :key="group.id">
         <div class="row">
-          <h3>Ambiances</h3>
-          <span class="sub">Remplace la palette du profil</span>
+          <h3 translate="no">{{ group.title }}</h3>
+          <span v-if="group.id === 'defaults'" class="sub"
+            >Sélectionne un profil sans écraser tes réglages</span
+          >
         </div>
         <div class="tiles">
-          <button
-            v-for="v in presets"
-            :key="v[0]"
-            translate="no"
-            @click="preset(v)"
-            :class="{ chosen: p.Name === v[0] }"
+          <div
+            class="profile-tile"
+            v-for="{ profile: v, index } in group.items"
+            :key="index"
           >
-            <b
-              :style="{
-                background:
-                  'linear-gradient(115deg,' + v.slice(1).join(',') + ')',
-              }"
-            ></b
-            >{{ v[0] }}
-          </button>
+            <button
+              translate="no"
+              @click="selectProfile(index)"
+              :class="{ chosen: c.Index === index }"
+              :aria-pressed="c.Index === index"
+              :title="v.Name"
+            >
+              <b :style="{ background: swatch(v) }"></b>
+              <span>{{ v.Name }}</span>
+            </button>
+            <label
+              class="favorite"
+              translate="no"
+              :title="
+                v.Favorite
+                  ? english
+                    ? 'Remove from favorites'
+                    : 'Retirer des favoris'
+                  : english
+                    ? 'Add to favorites'
+                    : 'Ajouter aux favoris'
+              "
+            >
+              <input
+                type="checkbox"
+                v-model="v.Favorite"
+                @input.stop
+                :aria-label="(english ? 'Favorite · ' : 'Favori · ') + v.Name"
+              />
+              <Star aria-hidden="true" />
+            </label>
+          </div>
         </div>
       </section>
       <section>
@@ -317,87 +446,126 @@ async function importFile(e: Event) {
       <section>
         <div class="row">
           <h3><Palette /> Profil</h3>
-          <div class="actions">
-            <button @click="duplicate" title="Dupliquer"><Plus /></button
-            ><button
-              :disabled="c.Profiles.length === 1"
-              @click="
-                c.Profiles.splice(c.Index, 1);
-                c.Index = 0;
-                edit();
-              "
-              title="Supprimer"
-            >
-              <Trash2 />
-            </button>
-          </div>
-        </div>
-        <select v-model="c.Index">
-          <option translate="no" v-for="(v, i) in c.Profiles" :value="i">
-            {{ v.Name }}
-          </option>
-        </select>
-        <label>Nom<input v-model="p.Name" maxlength="32" /></label>
-        <label
-          >Effet<select v-model="p.Effect">
-            <option
-              :value="effect"
-              v-for="effect in ['Vague', 'Dégradé', 'Fixe', 'Respiration']"
-            >
-              {{ effect }}
-            </option>
-          </select></label
-        >
-        <div class="colors">
-          <input
-            v-for="(_, i) in p.Palette"
-            type="color"
-            v-model="p.Palette[i]"
-            :title="p.Palette[i]"
-          /><button
-            v-if="p.Palette.length < 12"
-            @click="
-              p.Palette.push('#ffffff');
-              edit();
-            "
-          >
-            +</button
-          ><button
-            v-if="p.Palette.length > 1"
-            @click="
-              p.Palette.pop();
-              edit();
-            "
-          >
-            −
+          <button @click="createProfile" :disabled="full">
+            <Plus />Créer un profil
           </button>
         </div>
-        <div class="sub" v-if="p.Effect === 'Fixe'">
-          La première couleur est utilisée.
+        <select v-model="c.Index" aria-label="Profil">
+          <optgroup
+            v-for="group in groups"
+            :key="group.id"
+            :label="group.title"
+          >
+            <option
+              translate="no"
+              v-for="{ profile: v, index } in group.items"
+              :key="index"
+              :value="index"
+            >
+              {{ v.Favorite ? "★ " : "" }}{{ v.Name }}
+            </option>
+          </optgroup>
+        </select>
+        <div class="row profile-actions">
+          <button
+            v-if="adjusted"
+            @click="resetEffect"
+            title="Rétablir les réglages de l’effet"
+          >
+            <RotateCcw />Réinitialiser
+          </button>
+          <button @click="duplicate" :disabled="full"><Copy />Dupliquer</button>
+          <button v-if="!p.Builtin" @click="remove" title="Supprimer">
+            <Trash2 />Supprimer
+          </button>
         </div>
+        <p v-if="full">Limite de 64 profils personnels atteinte</p>
+        <fieldset>
+          <label v-if="!p.Builtin"
+            >Nom<input
+              ref="nameField"
+              v-model="p.Name"
+              maxlength="32"
+              @blur="
+                if (!p.Name.trim()) {
+                  p.Name = uniqueName(
+                    english ? 'New profile' : 'Nouveau profil',
+                  );
+                  edit();
+                }
+              "
+          /></label>
+          <label
+            >Effet<select v-model="p.Effect">
+              <option
+                :value="effect"
+                v-for="effect in ['Vague', 'Dégradé', 'Fixe', 'Respiration']"
+              >
+                {{ effect }}
+              </option>
+            </select></label
+          >
+          <div class="colors">
+            <input
+              v-for="(color, i) in p.Palette"
+              :key="i"
+              type="color"
+              :value="color"
+              :title="color"
+              :disabled="p.Builtin && full"
+              @input.stop="setColor(i, $event)"
+              @change.stop="setColor(i, $event)"
+            />
+            <button
+              v-if="p.Palette.length < 12"
+              :disabled="p.Builtin && full"
+              @click="setPalette([...p.Palette, '#ffffff'])"
+            >
+              +
+            </button>
+            <button
+              v-if="p.Palette.length > 1"
+              :disabled="p.Builtin && full"
+              @click="setPalette(p.Palette.slice(0, -1))"
+            >
+              −
+            </button>
+          </div>
+          <div class="sub" v-if="p.Builtin && !full">
+            Modifier la palette crée une copie dans Mes profils.
+          </div>
+          <div class="sub" v-if="p.Effect === 'Fixe'">
+            La première couleur est utilisée.
+          </div>
+        </fieldset>
       </section>
       <section>
         <h3><Sun /> Réglages de l’effet</h3>
-        <template v-for="[key, name, max, unit] in sliders"
-          ><div
-            class="slider"
-            v-if="
-              key !== 'Speed' || ['Vague', 'Respiration'].includes(p.Effect)
-            "
-          >
-            <div class="row">
-              {{ name }}<span>{{ p[key] }}{{ unit }}</span>
-            </div>
-            <input type="range" :max="max" v-model.number="p[key]" /></div
-        ></template>
-        <label
-          >Jeu au premier plan<input
-            v-model="p.App"
-            placeholder="Le Mans Ultimate.exe"
-        /></label>
+        <fieldset :key="c.Index">
+          <template v-for="[key, name, max, unit] in sliders" :key="key">
+            <ValueSlider
+              v-if="
+                key !== 'Speed' || ['Vague', 'Respiration'].includes(p.Effect)
+              "
+              v-model="p[key]"
+              :label="name"
+              :max="max"
+              :unit="unit"
+              @edit="edit"
+            />
+          </template>
+          <label
+            >Jeu au premier plan<input
+              v-model="p.App"
+              placeholder="Le Mans Ultimate.exe"
+          /></label>
+        </fieldset>
         <div class="actions">
           <button @click="exportFile"><Download />Exporter</button
-          ><button @click="($refs.file as HTMLInputElement).click()">
+          ><button
+            :disabled="full"
+            @click="($refs.file as HTMLInputElement).click()"
+          >
             <Upload />Importer</button
           ><input
             hidden

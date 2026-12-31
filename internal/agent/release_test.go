@@ -125,7 +125,7 @@ func TestCheckAndReviewDoNotDownload(t *testing.T) {
 		case releasesAPI + "/latest":
 			data = target
 		case releasesAPI + "?per_page=50&page=1":
-			data = []releaseInfo{target, {Tag: "v2.1.0", Body: "Earlier"}, {Tag: "v" + version}}
+			data = []releaseInfo{target, {Tag: "v2.1.1", Body: "Earlier"}, {Tag: "v" + version}}
 		default:
 			t.Fatalf("unexpected request %s", r.URL)
 		}
@@ -141,7 +141,7 @@ func TestCheckAndReviewDoNotDownload(t *testing.T) {
 		api(w, httptest.NewRequest("POST", "/api/"+path, strings.NewReader(body)))
 		return w
 	}
-	if post("release-notes", `{"Version":"2.1.0"}`).Code != 409 {
+	if post("release-notes", `{"Version":"2.1.1"}`).Code != 409 {
 		t.Fatal("stale offer")
 	}
 	response := post("release-notes", `{"Version":"2.2.0"}`)

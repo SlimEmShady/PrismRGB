@@ -8,6 +8,7 @@ import (
 )
 
 type Style struct {
+	Builtin, Favorite        bool
 	Name, Effect, App        string
 	Palette                  []string
 	Speed, Angle, Light, Sat int

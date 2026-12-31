@@ -1,3 +1,11 @@
+# PrismRGB 2.1.0
+
+- Crée ou duplique un profil dans le Studio. La section « Mes profils » apparaît au-dessus des 15 profils par défaut dès que tu as un profil personnel.
+- Clique sur l’étoile pour placer tes favoris en tête de chaque section et de la liste déroulante.
+- Ajuste l’effet, la luminosité, la saturation, la vitesse et la direction des profils par défaut. Les réglages sont enregistrés et tu peux rétablir les valeurs d’origine.
+- Modifier, ajouter ou retirer une couleur dans un profil par défaut crée une copie personnelle avec tes réglages. La palette d’origine reste disponible.
+- Saisis une valeur à côté de chaque curseur. Dans Disposition, la rotation avance par pas de 5° et le champ numérique permet de régler l’angle au degré près.
+
 # PrismRGB 2.0.0
 
 - Moteur d’éclairage réorganisé autour de palettes et positions LED compilées, avec réutilisation des buffers de rendu.

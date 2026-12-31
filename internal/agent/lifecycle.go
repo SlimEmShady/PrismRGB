@@ -138,7 +138,7 @@ func backupBeforePreview(dir string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, "config.pre-v2.json")
+	path := filepath.Join(dir, "config.pre-v2.1.json")
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}

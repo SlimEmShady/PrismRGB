@@ -138,6 +138,7 @@ type State struct {
 	ProbeZone, ProbeLED           int
 	Until                         int64
 	Ages                          map[string]int64
+	DefaultEffect                 effectSettings
 	Config                        Config
 	Devices                       []Device
 	Inputs                        map[string]Input
@@ -149,7 +150,7 @@ type State struct {
 
 var revision uint64
 var mu sync.Mutex
-var s = State{Inputs: map[string]Input{}, Status: "Connexion…", Config: Config{BoardRevision: 1, TowerMode: "full", DirectFixed: true, On: true, Lock: true, FPS: 24, Maps: map[string]Mapping{}, Profiles: []Style{{Name: "GTA Sunset", Effect: "Vague", Palette: []string{"#5020da", "#ad28fa", "#ff1985", "#ff5934", "#ffbd50"}, Speed: 14, Light: 80, Sat: 100}}}}
+var s = State{Inputs: map[string]Input{}, Status: "Connexion…", Config: Config{BoardRevision: 1, TowerMode: "full", DirectFixed: true, On: true, Lock: true, FPS: 24, Maps: map[string]Mapping{}, Profiles: []Style{defaults[0]}}}
 var start = time.Now()
 var reload = make(chan bool, 1)
 
@@ -185,10 +186,17 @@ func (c Config) valid() bool {
 	if c.OpenRGBMode != "" && c.OpenRGBMode != "portable" && c.OpenRGBMode != "external" {
 		return false
 	}
-	if len(c.Profiles) < 1 || len(c.Profiles) > 64 || c.Index < 0 || c.Index >= len(c.Profiles) || c.Maps == nil || c.FPS < 5 || c.FPS > 60 {
+	if len(c.Profiles) < 1 || len(c.Profiles) > 64+len(defaults) || c.Index < 0 || c.Index >= len(c.Profiles) || c.Maps == nil || c.FPS < 5 || c.FPS > 60 {
 		return false
 	}
+	personal := 0
 	for _, p := range c.Profiles {
+		if !p.Builtin {
+			personal++
+			if personal > 64 {
+				return false
+			}
+		}
 		if len(p.Palette) < 1 || len(p.Palette) > 12 || p.Light < 0 || p.Light > 100 || p.Sat < 0 || p.Sat > 100 {
 			return false
 		}
@@ -262,6 +270,7 @@ func Run() {
 	os.Chdir(filepath.Dir(exe))
 	s.Batteries = map[string]Battery{}
 	s.Version = version
+	s.DefaultEffect = defaultEffect
 	s.Instance = fmt.Sprint(os.Getpid(), "-", time.Now().UnixNano())
 	s.Anchors = anchors
 	if len(os.Args) > 1 && os.Args[1] == "--relaunch" {
@@ -296,6 +305,7 @@ func Run() {
 			s.Notice = "Configuration illisible, valeurs par défaut chargées."
 		}
 	}
+	s.Config.restoreProfiles()
 	s.Integration = detectSystem()
 	s.BootAdaptive = s.Integration.Service && s.Integration.Adaptive
 	if s.Integration.Service {
